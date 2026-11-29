@@ -27,7 +27,7 @@ public class IconoVectorial implements Icon {
     public enum Tipo {
         LIBROS, CARPETA, SOL, LUNA, LAPIZ, PAPELERA, RAYO, DOCUMENTO,
         VOLTEAR, EXPORTAR, ZOOM_MAS, ZOOM_MENOS, SELECCION,
-        ENGRANE, CERRAR, MAS, MENOS, CLIP, OJO, OJO_TACHADO, LLAVE, EXPANDIR, CONTRAER, GUARDAR, ESCUDO
+        ENGRANE, CERRAR, MAS, MENOS, CLIP, OJO, OJO_TACHADO, LLAVE, EXPANDIR, CONTRAER, GUARDAR, ESCUDO, NUBE
     }
 
     private static final Color AMARILLO = Color.decode("#FBBF24");
@@ -327,6 +327,14 @@ public class IconoVectorial implements Icon {
                 g2.draw(escudo);
                 g2.draw(new Line2D.Double(5.5, 8, 7.4, 10));
                 g2.draw(new Line2D.Double(7.4, 10, 10.8, 6));
+                break;
+            }
+            case NUBE: {
+                Area nube = new Area(new Ellipse2D.Double(2, 7, 6, 6));
+                nube.add(new Area(new Ellipse2D.Double(5, 3.5, 7, 7)));
+                nube.add(new Area(new Ellipse2D.Double(9, 6.5, 5.5, 6.5)));
+                nube.add(new Area(new RoundRectangle2D.Double(4, 9, 8.5, 4, 2, 2)));
+                g2.draw(nube);
                 break;
             }
             default:

@@ -112,7 +112,16 @@ public final class ConfiguracionIA {
      */
     public static File guardarClave(Class<?> claseDeReferencia, ConfiguracionIA actual, String clave)
             throws IOException {
-        String limpia = limpiarClave(clave);
+        return guardarPropiedad(claseDeReferencia, actual, "openrouter.api_key", limpiarClave(clave));
+    }
+
+    /**
+     * Guarda una propiedad cualquiera en {@code documentor.properties} conservando el resto del
+     * archivo (Sprint 5: claves de Supabase y {@code usuario.device.id}). El valor debe ser ASCII.
+     * @return el archivo donde se guardó.
+     */
+    public static File guardarPropiedad(Class<?> claseDeReferencia, ConfiguracionIA actual, String clave,
+                                        String valor) throws IOException {
         List<File> destinos = new ArrayList<>();
         if (actual != null && actual.archivoOrigen != null) {
             destinos.add(actual.archivoOrigen);
@@ -121,7 +130,7 @@ public final class ConfiguracionIA {
         IOException ultimoError = null;
         for (File destino : destinos) {
             try {
-                escribirClave(destino, limpia);
+                escribirPropiedad(destino, clave, valor == null ? "" : valor.trim());
                 return destino;
             } catch (IOException e) {
                 ultimoError = e;   // sin permisos (p. ej. Archivos de programa): se prueba la siguiente
@@ -130,15 +139,22 @@ public final class ConfiguracionIA {
         throw ultimoError != null ? ultimoError : new IOException("No hay ubicación para guardar la configuración.");
     }
 
-    private static void escribirClave(File archivo, String clave) throws IOException {
+    /** Valor de cualquier propiedad del archivo (p. ej. {@code supabase.url}), sin espacios. */
+    public String getPropiedad(String clave, String predeterminado) {
+        String valor = propiedades.getProperty(clave);
+        return valor == null || valor.trim().isEmpty() ? predeterminado : valor.trim();
+    }
+
+    private static void escribirPropiedad(File archivo, String clave, String valor) throws IOException {
         Path ruta = archivo.toPath();
         List<String> lineas = new ArrayList<>();
         boolean reemplazada = false;
+        String patron = java.util.regex.Pattern.quote(clave);
         if (archivo.isFile()) {
             // ISO-8859-1 conserva byte a byte el resto del archivo (es la codificación de Properties)
             for (String linea : Files.readAllLines(ruta, StandardCharsets.ISO_8859_1)) {
-                if (linea.trim().matches("openrouter\\.api_key\\s*[=:].*|openrouter\\.api_key")) {
-                    linea = "openrouter.api_key=" + clave;
+                if (linea.trim().matches(patron + "\\s*[=:].*|" + patron)) {
+                    linea = clave + "=" + valor;
                     reemplazada = true;
                 }
                 lineas.add(linea);
@@ -152,7 +168,7 @@ public final class ConfiguracionIA {
             lineas.add("openrouter.max_caracteres=15000");
         }
         if (!reemplazada) {
-            lineas.add("openrouter.api_key=" + clave);
+            lineas.add(clave + "=" + valor);
         }
         File carpeta = archivo.getAbsoluteFile().getParentFile();
         if (carpeta != null && !carpeta.isDirectory() && !carpeta.mkdirs()) {
