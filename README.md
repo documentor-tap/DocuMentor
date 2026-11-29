@@ -1,6 +1,8 @@
-# DocuMentor — Java Swing (MVC)
+# DocuMentor v1.2 — Java Swing (MVC)
 
-Aplicación de escritorio que convierte un documento (.txt / .pdf) en **flashcards** y **exámenes de opción múltiple** con IA real (OpenRouter, solo modelos gratuitos) o con un simulador local cuando no hay API key ni Internet.
+Aplicación de escritorio que convierte un documento (.txt / .pdf) en **flashcards**, **exámenes de opción múltiple**, **mapas mentales** e **infografías** con IA real (OpenRouter, solo modelos gratuitos) o con un simulador local cuando no hay API key ni Internet.
+
+**Novedades de la v1.2 (Sprint 5, estilo NotebookLM):** cuadernos de estudio que se guardan solos, respaldo opcional en Supabase, agente que elige el modelo `:free` según la herramienta, interfaz de 3 columnas con barra de estado, mapa mental e infografía con exportación a PNG/HTML, escala tipográfica y densidad. Detalle en [`docs/sprint5/CAMBIOS_v1.2.md`](docs/sprint5/CAMBIOS_v1.2.md).
 
 ## Estructura
 
@@ -11,27 +13,43 @@ src/documentor/
 │   ├── Documento.java                Entidad: archivo cargado
 │   ├── Flashcard.java                Entidad: pregunta / respuesta
 │   ├── PreguntaExamen.java           Entidad: 4 opciones + estado de respuesta
-│   ├── TipoMaterial.java             FLASHCARDS | EXAMEN
-│   ├── SesionEstudio.java            Estado en memoria (navegación, edición, puntaje)
+│   ├── TipoMaterial.java             FLASHCARDS | EXAMEN | MAPA_MENTAL | INFOGRAFIA
+│   ├── SesionEstudio.java            Estado en memoria (navegación, edición, puntaje) + cuaderno activo
+│   ├── CuadernoEstudio.java          v1.2: fuentes + material + historial (lo que se guarda)
+│   ├── ReferenciaContexto.java       v1.2: PDF de contexto guardado (detecta si se movió o cambió)
+│   ├── IntentoExamen.java            v1.2: puntaje de cada examen terminado
+│   ├── MapaMental.java / Infografia.java   v1.2: contratos JSON del agente
+│   ├── PreferenciasUsuario.java      v1.2: tema, escala de fuente, densidad
 │   ├── LimitesGeneracion.java        Máximo de preguntas según la extensión del texto
 │   ├── GeneradorMaterial.java        Interfaz del "motor de IA"
 │   ├── SimuladorIA.java              Implementación heurística (listas, causas, definiciones, datos)
 │   ├── LectorDocumentos.java         Lee .txt (UTF-8 / ANSI) y .pdf
 │   ├── ExtractorPdfBasico.java       Extractor PDF sin dependencias (respaldo)
-│   └── ExportadorMaterial.java       Exporta a .txt / .csv con FileWriter
+│   ├── ExportadorMaterial.java       Exporta a .txt / .csv con FileWriter e infografía a HTML
+│   ├── ia/                           OpenRouter, AgenteEstudio, EnrutadorModelos, JsonSimple…
+│   ├── persistencia/                 v1.2: AlmacenLocalJson (~/.documentor/cuadernos), preferencias
+│   └── nube/                         v1.2: ClienteSupabase, SincronizadorNube (PostgREST)
 ├── vista/                            Sólo UI
 │   ├── GestorTema.java               Paleta 60-30-10, modo claro/oscuro, tipografía
-│   ├── VentanaPrincipal.java         JFrame, divisor redimensionable y menú lateral animado
-│   ├── HeaderView.java               Barra superior
-│   ├── DocumentView.java             Panel izquierdo (texto, zoom, generación)
-│   ├── InteractiveView.java          Panel derecho con CardLayout
+│   ├── VentanaPrincipal.java         JFrame «DocuMentor v1.2»: 3 columnas colapsables y menú lateral
+│   ├── HeaderView.java               Barra superior (cuaderno activo)
+│   ├── PanelCuadernos.java           v1.2: + Nuevo cuaderno, buscador y lista (renombrar/eliminar)
+│   ├── DocumentView.java             «Fuentes»: editor/visor, zoom y PDF de contexto con alertas
+│   ├── InteractiveView.java          Pestañas Flashcards | Examen | Mapa mental | Infografía
+│   ├── MapaMentalView.java           v1.2: mapa con Graphics2D (Bézier, zoom, arrastre, PNG)
+│   ├── InfografiaView.java           v1.2: lámina de tarjetas (KPI, bloques, síntesis)
+│   ├── BarraEstadoView.java          v1.2: IA y modelo, cuota, guardado local y Supabase
 │   ├── FlashcardView.java            Estado 2: tarjeta de repaso
 │   ├── ExamenView.java               Estado 3: examen
 │   ├── PanelConfiguracion.java       Menú lateral: tema y API key
 │   ├── DialogoCantidad.java          Mini menú «¿cuántas preguntas?»
 │   └── componentes/                  Botones, paneles redondeados, iconos vectoriales…
 └── controlador/
-    └── ControladorPrincipal.java     Listeners, KeyBindings, SwingWorker, exportación
+    ├── ControladorPrincipal.java     Listeners, KeyBindings, SwingWorker, exportación, cuadernos y nube
+    └── GuardadoAutomatico.java       v1.2: autoguardado en segundo plano
+
+pruebas/documentor/                   Pruebas automáticas sin JUnit (no entran al .jar)
+docs/sprint5/                         SQL de Supabase, cambios y plan de pruebas de la v1.2
 ```
 
 ## Tecnologías (SDC-000 v1.1)
@@ -44,6 +62,8 @@ src/documentor/
 | Lectura de PDF | `ExtractorPdfBasico` (propio) + **Apache PDFBox opcional** | PDFBox se detecta por reflexión si está en el classpath |
 | PDF de contexto (HU-18) | Motor gratuito `cloudflare-ai` de OpenRouter | Nunca se usa un motor de pago |
 | HTTP | `HttpURLConnection` | Compatible con Java 8 |
+| Persistencia local (v1.2) | JSON propio en `~/.documentor/cuadernos/` | `<id>.json` + `indice.json`, escritura atómica |
+| Respaldo en la nube (v1.2, opcional) | **Supabase** vía PostgREST con `HttpURLConnection` | Sin SDK; RLS por `x-device-id` |
 
 ## Repositorio (SDC-000 v1.1)
 
@@ -90,7 +110,7 @@ java -cp "out;pdfbox-app-3.0.3.jar" documentor.Main      # Windows
 |---|---|
 | MVC estricto | paquetes `modelo` / `vista` / `controlador` |
 | CardLayout (vacío, carga, flashcards, examen, resultado) | `InteractiveView` |
-| SwingWorker con progreso | `ControladorPrincipal.ejecutarGeneracion` / `abrirDocumento` |
+| SwingWorker con progreso | `ControladorPrincipal.ejecutarAgente` / `abrirDocumento` / autoguardado / nube |
 | Editar / eliminar tarjetas y preguntas | iconos lápiz y papelera |
 | Exportar .txt / .csv (FileWriter) | botón **Exportar** → `ExportadorMaterial` |
 | KeyBindings (Espacio, ← →) | `ControladorPrincipal.registrarAtajosTeclado` |
@@ -104,6 +124,13 @@ java -cp "out;pdfbox-app-3.0.3.jar" documentor.Main      # Windows
 | Exportar examen con respuestas marcadas | TXT con `[X]` y `<-- RESPUESTA CORRECTA`; CSV con letra y texto correcto |
 | PDF «puros» como contexto (HU-18) | «Agregar PDF» → `ArchivoContexto`; se envían completos a OpenRouter con el lector **gratuito** `cloudflare-ai` (nunca `mistral-ocr`, que cobra) |
 | Elegir cuántas preguntas generar | `DialogoCantidad`; límite en `LimitesGeneracion` (≈1 por cada 20 palabras, máx. 25; el simulador, según los conceptos que detecta) |
+| Cuadernos que se guardan solos (v1.2) | `CuadernoEstudio` + `AlmacenLocalJson` + `GuardadoAutomatico` |
+| Buscar, renombrar y eliminar cuadernos (v1.2) | Columna izquierda → `PanelCuadernos` |
+| Mapa mental e infografía (v1.2) | Pestañas → `MapaMentalView` / `InfografiaView`; generados por `AgenteEstudio` |
+| Exportar mapa (PNG) e infografía (PNG/HTML) (v1.2) | botón **Exportar** o los botones de cada pestaña |
+| Escala tipográfica y densidad (v1.2) | `A−` / `A+` y «Cómoda/Compacta» en la barra de pestañas; se recuerdan |
+| PDF de contexto movidos (v1.2) | Tarjeta roja «Se movió o se borró» + botón **Ubicar** |
+| Estado de la app (v1.2) | `BarraEstadoView` (el título de la ventana ya no cambia) |
 
 ## IA real con OpenRouter (solo modelos gratis)
 
@@ -113,9 +140,11 @@ Sin configuración, DocuMentor usa el **simulador local**. Para usar IA real:
 2. En https://openrouter.ai/settings/privacy permite los modelos/endpoints gratuitos (si no, OpenRouter responde 404).
 3. Abre la app → botón **⚙ (Configuración)** → pega la clave → **Guardar**. La app la verifica con OpenRouter (sin gastar peticiones), la guarda en `documentor.properties` y cambia de motor al instante.
    - Alternativas: copiar `documentor.properties.example` como `documentor.properties`, o la variable de entorno `OPENROUTER_API_KEY` (se usa solo si el archivo no tiene clave).
-4. Abre la app: el título de la ventana dice qué motor está activo.
+4. La **barra de estado** (abajo) dice qué motor y modelo están activos y cuántas peticiones gratis te quedan hoy.
 
 **Solo modelos gratuitos:** se aceptan únicamente IDs terminados en `:free` y el enrutador `openrouter/free` (elige al azar un modelo gratis disponible). Cualquier otro modelo se ignora, y el cliente bloquea por código cualquier petición a un modelo de pago.
+
+**Elección de modelo (v1.2):** `EnrutadorModelos` decide el orden según la herramienta. Flashcards y examen usan primero `openrouter.modelos` (por defecto `openrouter/free`); el mapa mental y la infografía, que piden JSON anidado, prueban antes los modelos `:free` grandes del catálogo (qwen, llama 70B, gemma 27B…) y dejan al final los pequeños.
 
 **Comportamiento ante fallos:** si un modelo está saturado (429), no existe (404) o responde con JSON inválido, se prueba el siguiente y después hasta 3 modelos `:free` del catálogo. Si todo falla (sin Internet, clave inválida, límite diario), el material se genera con el simulador local y se muestra un aviso con el motivo.
 
@@ -138,3 +167,33 @@ Sin configuración, DocuMentor usa el **simulador local**. Para usar IA real:
 | `JsonSimple` / `ExcepcionIA` | Lector JSON mínimo y errores con mensajes legibles |
 
 Prueba rápida: abre `ejemplo_requisitos.txt`.
+
+## Cuadernos y respaldo en Supabase (v1.2)
+
+- Cada cuaderno se guarda solo en `~/.documentor/cuadernos/<id>.json` (y un índice `indice.json`) después de abrir un documento, generar, editar, eliminar o responder. Al iniciar se abre el último cuaderno.
+- **Supabase es opcional.** Si `supabase.url` y `supabase.anon.key` están vacíos, la app funciona 100 % local sin errores.
+- Para activarlo:
+  1. En tu proyecto de Supabase abre **SQL Editor** y ejecuta [`docs/sprint5/supabase_esquema.sql`](docs/sprint5/supabase_esquema.sql) (crea las 3 tablas con RLS por dispositivo).
+  2. Copia *Project URL* y *anon public key* (Project Settings → API) en tu `documentor.properties` (ver `documentor.properties.example`).
+  3. Abre la app: genera `usuario.device.id` la primera vez y sincroniza en segundo plano. El estado aparece en la barra de estado y en ⚙ Configuración → *Respaldo en la nube*.
+- Se sincronizan los cuadernos (texto recortado a 50 000 caracteres), el historial de puntajes y las preferencias visuales. Sin Internet se reintenta cada 5 minutos.
+
+## Pruebas automáticas (v1.2)
+
+No necesitan Internet, API key ni Supabase (la nube se prueba contra un PostgREST simulado en `localhost`).
+
+```bash
+javac -encoding UTF-8 --release 8 -d out $(find src -name "*.java")
+javac -encoding UTF-8 --release 8 -cp out -d out_pruebas $(find pruebas -name "*.java")
+java -cp "out:out_pruebas" documentor.EjecutarPruebas
+```
+
+En Windows (PowerShell):
+
+```powershell
+javac -encoding UTF-8 --release 8 -d out (Get-ChildItem -Recurse src -Filter *.java).FullName
+javac -encoding UTF-8 --release 8 -cp out -d out_pruebas (Get-ChildItem -Recurse pruebas -Filter *.java).FullName
+java -cp "out;out_pruebas" documentor.EjecutarPruebas
+```
+
+El plan de pruebas manuales (con API key real y con Supabase) está en [`docs/sprint5/PLAN_PRUEBAS_v1.2.md`](docs/sprint5/PLAN_PRUEBAS_v1.2.md).

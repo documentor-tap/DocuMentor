@@ -10,6 +10,7 @@ documentor.properties
 
 # --- Compilados y empaquetados ----------------------------------
 out/
+out_pruebas/
 build/
 bin/
 *.class
