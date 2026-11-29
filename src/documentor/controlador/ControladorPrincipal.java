@@ -5,7 +5,6 @@ import documentor.modelo.CuadernoEstudio;
 import documentor.modelo.Documento;
 import documentor.modelo.ExportadorMaterial;
 import documentor.modelo.Flashcard;
-import documentor.modelo.GeneradorMaterial;
 import documentor.modelo.LectorDocumentos;
 import documentor.modelo.LimitesGeneracion;
 import documentor.modelo.PreferenciasUsuario;
@@ -23,7 +22,7 @@ import documentor.modelo.persistencia.ResumenCuaderno;
 import documentor.modelo.ia.ClienteOpenRouter;
 import documentor.modelo.ia.ConfiguracionIA;
 import documentor.modelo.ia.ExcepcionIA;
-import documentor.modelo.ia.FabricaGeneradores;
+import documentor.modelo.ia.AgenteEstudio;
 import documentor.vista.DocumentView;
 import documentor.vista.ExamenView;
 import documentor.vista.FlashcardView;
@@ -44,9 +43,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
-import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JComponent;
@@ -90,7 +87,8 @@ public class ControladorPrincipal {
     private final PanelConfiguracion panelConfiguracion;
 
     private ConfiguracionIA configuracion;
-    private GeneradorMaterial generador;
+    private AgenteEstudio agente;
+    private String ultimoMotor;   // motor que respondió la última generación
     private SwingWorker<?, ?> tareaActual;
 
     // Sprint 5: persistencia local de cuadernos y preferencias
@@ -118,7 +116,7 @@ public class ControladorPrincipal {
         this.vista = vista;
         this.sesion = sesion;
         this.configuracion = configuracion;
-        this.generador = FabricaGeneradores.crear(configuracion);
+        this.agente = AgenteEstudio.crear(configuracion);
         this.lector = lector;
         this.exportador = exportador;
         this.carpetaDatos = carpetaDatos;
@@ -631,7 +629,7 @@ public class ControladorPrincipal {
                 if (!errores.isEmpty()) {
                     vista.mostrarAdvertencia("Algunos PDF no se agregaron", String.join("\n", errores));
                 }
-                if (!soloEnLinea.isEmpty() && !generador.leePdfCompletos()) {
+                if (!soloEnLinea.isEmpty() && !agente.leePdfCompletos()) {
                     vista.mostrarInformacion("PDF solo para la IA en línea",
                             "Estos PDF no tienen texto legible sin Internet:\n" + String.join("\n", soloEnLinea)
                                     + "\n\nSe enviarán completos cuando configures tu API key (botón ⚙). "
@@ -694,13 +692,18 @@ public class ControladorPrincipal {
             return;
         }
         // 1) El Modelo calcula el máximo según la información del texto (y de los PDF de contexto)
-        int maximo = generador.calcularMaximo(fuente, contextos);
+        int maximo = agente.calcularMaximo(fuente, contextos);
         if (maximo <= 0) {
-            vista.mostrarAdvertencia("Texto insuficiente", !contextos.isEmpty() && !generador.leePdfCompletos()
+            vista.mostrarAdvertencia("Texto insuficiente", !contextos.isEmpty() && !agente.leePdfCompletos()
                     ? "Los PDF de contexto no tienen texto legible sin Internet.\n"
                             + "Configura tu API key (botón ⚙) para que la IA en línea los lea completos."
                     : "No se encontraron conceptos suficientes en el texto.\n"
                             + "Prueba con un fragmento más largo o con oraciones completas.");
+            return;
+        }
+        // Mapa mental e infografía producen un solo resultado: no se pregunta la cantidad
+        if (tipo.esVisual()) {
+            ejecutarAgente(tipo, fuente, 1, contextos);
             return;
         }
         // 2) Mini menú: ¿cuántas?
@@ -710,24 +713,15 @@ public class ControladorPrincipal {
         if (elegida == null) {
             return;   // el usuario canceló
         }
-        int cantidad = LimitesGeneracion.ajustar(elegida, maximo);
-
         // 3) Generación en segundo plano (los PDF de contexto viajan completos si el motor lo permite)
-        GeneradorMaterial motor = generador;
-        if (tipo == TipoMaterial.FLASHCARDS) {
-            ejecutarGeneracion(motor, contextos.size(),
-                    () -> motor.generarFlashcards(fuente, cantidad, contextos), sesion::cargarFlashcards);
-        } else {
-            ejecutarGeneracion(motor, contextos.size(),
-                    () -> motor.generarExamen(fuente, cantidad, contextos), sesion::cargarExamen);
-        }
+        ejecutarAgente(tipo, fuente, LimitesGeneracion.ajustar(elegida, maximo), contextos);
     }
 
     private String explicarLimite(String texto, List<ArchivoContexto> contextos, int maximo) {
         int palabras = LimitesGeneracion.contarPalabras(texto);
         String pdfs = contextos.isEmpty() ? "" : " + " + contextos.size()
                 + (contextos.size() == 1 ? " PDF de contexto" : " PDF de contexto");
-        if (generador.esSimulado()) {
+        if (agente.esSimulado()) {
             return "El simulador local detectó " + maximo + (maximo == 1 ? " concepto" : " conceptos")
                     + " (" + palabras + " palabras" + pdfs + "), así que no puede generar más.";
         }
@@ -739,19 +733,20 @@ public class ControladorPrincipal {
     }
 
     /**
-     * Ejecuta la generación en segundo plano y, al terminar, entrega el resultado en el
-     * hilo de eventos (EDT). Con el simulador local se simulan los pasos y la latencia;
-     * con una IA real (OpenRouter) solo se informa del progreso, sin esperas artificiales.
+     * Pide el material al {@link AgenteEstudio} en segundo plano y, al terminar, lo entrega en el
+     * hilo de eventos (EDT). Con el simulador local se simulan los pasos y la latencia; con una
+     * IA real (OpenRouter) solo se informa del progreso, sin esperas artificiales.
      */
-    private <T> void ejecutarGeneracion(GeneradorMaterial motor, int numeroPdfs, Callable<List<T>> generacion,
-                                        Consumer<List<T>> alTerminar) {
+    private void ejecutarAgente(TipoMaterial tipo, String fuente, int cantidad, List<ArchivoContexto> contextos) {
+        final AgenteEstudio motor = agente;
         boolean simulado = motor.esSimulado();
-        String adjuntos = numeroPdfs == 0 ? "" : " y " + numeroPdfs + (numeroPdfs == 1 ? " PDF" : " PDF");
-        interactiveView.mostrarCarga("Generando material...",
+        int numeroPdfs = contextos.size();
+        String adjuntos = numeroPdfs == 0 ? "" : " y " + numeroPdfs + " PDF";
+        interactiveView.mostrarCarga("Generando " + tipo.getEtiqueta().toLowerCase(java.util.Locale.ROOT) + "...",
                 simulado ? PASOS_GENERACION[0] : "Enviando el texto" + adjuntos + " a " + motor.getNombre() + "...");
-        SwingWorker<List<T>, String> tarea = new SwingWorker<List<T>, String>() {
+        SwingWorker<AgenteEstudio.Resultado, String> tarea = new SwingWorker<AgenteEstudio.Resultado, String>() {
             @Override
-            protected List<T> doInBackground() throws Exception {
+            protected AgenteEstudio.Resultado doInBackground() throws Exception {
                 if (simulado) {
                     for (String paso : PASOS_GENERACION) {
                         publish(paso);
@@ -760,7 +755,7 @@ public class ControladorPrincipal {
                 } else {
                     publish("Esperando la respuesta del modelo (puede tardar hasta un minuto)...");
                 }
-                return generacion.call();
+                return motor.ejecutar(tipo, fuente, cantidad, contextos);
             }
 
             @Override
@@ -771,14 +766,17 @@ public class ControladorPrincipal {
             @Override
             protected void done() {
                 tareaActual = null;
+                String aviso = null;
                 try {
-                    List<T> resultado = get();
-                    if (resultado.isEmpty()) {
+                    AgenteEstudio.Resultado resultado = get();
+                    aviso = resultado.aviso;
+                    ultimoMotor = resultado.motor;
+                    if (resultado.estaVacio()) {
                         vista.mostrarAdvertencia("Sin resultados",
                                 "No se encontraron conceptos suficientes en el texto.\n"
                                         + "Prueba con un fragmento más largo o con oraciones completas.");
                     } else {
-                        alTerminar.accept(resultado);
+                        aplicarResultado(resultado);
                         registrarCambio();
                     }
                 } catch (InterruptedException ex) {
@@ -788,13 +786,29 @@ public class ControladorPrincipal {
                 }
                 mostrarVistaSegunModo();
                 actualizarTitulo();
-                String aviso = motor.consumirAviso();
                 if (aviso != null) {
                     vista.mostrarAdvertencia("Aviso de la IA", aviso);
                 }
             }
         };
         iniciarTarea(tarea);
+    }
+
+    /** Guarda en la sesión el contenido que devolvió el agente. */
+    private void aplicarResultado(AgenteEstudio.Resultado resultado) {
+        switch (resultado.tipo) {
+            case FLASHCARDS:
+                sesion.cargarFlashcards(resultado.flashcards);
+                break;
+            case EXAMEN:
+                sesion.cargarExamen(resultado.preguntas);
+                break;
+            case MAPA_MENTAL:
+                sesion.cargarMapaMental(resultado.mapaMental);
+                break;
+            default:
+                sesion.cargarInfografia(resultado.infografia);
+        }
     }
 
     private void iniciarTarea(SwingWorker<?, ?> tarea) {
@@ -1094,7 +1108,8 @@ public class ControladorPrincipal {
     /** Vuelve a leer documentor.properties y cambia de motor sin reiniciar la app. */
     private void recargarConfiguracion() {
         configuracion = ConfiguracionIA.cargar(ControladorPrincipal.class);
-        generador = FabricaGeneradores.crear(configuracion);
+        agente = AgenteEstudio.crear(configuracion);
+        ultimoMotor = null;
         crearSincronizador();
         actualizarEstadoIA();
         actualizarEstadoNube(null);
@@ -1107,13 +1122,13 @@ public class ControladorPrincipal {
         if (configuracion.tieneClave() && configuracion.getArchivoOrigen() == null) {
             ubicacion = configuracion.getOrigenClave();
         }
-        panelConfiguracion.mostrarEstadoIA(generador.getNombre(), !generador.esSimulado(),
+        panelConfiguracion.mostrarEstadoIA(agente.getNombre(), !agente.esSimulado(),
                 configuracion.tieneClave() ? configuracion.getClaveEnmascarada() : null, ubicacion);
         actualizarTitulo();
     }
 
     private void actualizarTitulo() {
-        vista.setTitle("DocuMentor — " + generador.getNombre());
+        vista.setTitle("DocuMentor — " + (ultimoMotor != null ? ultimoMotor : agente.getNombre()));
     }
 
     // ================================================================== Apariencia
