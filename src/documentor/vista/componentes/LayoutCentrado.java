@@ -14,7 +14,12 @@ import java.awt.LayoutManager;
 public class LayoutCentrado implements LayoutManager {
 
     private final int anchoMaximo;
-    private final int margen;
+    private int margen;
+
+    /** Cambia el margen (densidad cómoda/compacta); el contenedor debe revalidarse. */
+    public void setMargen(int margen) {
+        this.margen = Math.max(0, margen);
+    }
 
     public LayoutCentrado(int anchoMaximo, int margen) {
         this.anchoMaximo = anchoMaximo;

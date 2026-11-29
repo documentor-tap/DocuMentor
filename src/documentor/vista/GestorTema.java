@@ -170,8 +170,71 @@ public final class GestorTema {
 
     // ------------------------------------------------------------------ Tipografía y pintura
 
+    /** Fuente de la app ya multiplicada por la escala tipográfica actual. */
     public static Font fuente(int estilo, float tamano) {
-        return new Font(FAMILIA_FUENTE, estilo, Math.round(tamano)).deriveFont(tamano);
+        float escalado = tamano * escala;
+        return new Font(FAMILIA_FUENTE, estilo, Math.round(escalado)).deriveFont(escalado);
+    }
+
+    // ------------------------------------------------------------------ Sprint 5 (DM-95): escala y densidad
+
+    /** Marca un componente para que la escala global no cambie su fuente (p. ej. el zoom del documento). */
+    public static final String PROP_SIN_ESCALA = "documentor.tema.sinEscala";
+    private static final String PROP_TAMANO_BASE = "documentor.tema.tamanoBase";
+    public static final float ESCALA_MINIMA = 0.85f;
+    public static final float ESCALA_MAXIMA = 1.40f;
+
+    private static float escala = 1f;
+    private static boolean compacta;
+
+    public static float getEscala() {
+        return escala;
+    }
+
+    /**
+     * Cambia la escala tipográfica en caliente: recorre el árbol y vuelve a calcular cada fuente
+     * a partir de su tamaño base (el que tendría con escala 1).
+     */
+    public static void setEscala(float nueva, Component raiz) {
+        float limitada = Math.max(ESCALA_MINIMA, Math.min(ESCALA_MAXIMA, Math.round(nueva * 100f) / 100f));
+        float anterior = escala;
+        escala = limitada;
+        if (raiz != null) {
+            reescalar(raiz, anterior);
+            raiz.revalidate();
+            raiz.repaint();
+        }
+        configurarTooltips();
+    }
+
+    private static void reescalar(Component componente, float anterior) {
+        if (componente instanceof JComponent) {
+            JComponent c = (JComponent) componente;
+            if (!Boolean.TRUE.equals(c.getClientProperty(PROP_SIN_ESCALA)) && c.isFontSet() && c.getFont() != null) {
+                Object base = c.getClientProperty(PROP_TAMANO_BASE);
+                float tamanoBase = base instanceof Float ? (Float) base : c.getFont().getSize2D() / anterior;
+                c.putClientProperty(PROP_TAMANO_BASE, tamanoBase);
+                c.setFont(c.getFont().deriveFont(tamanoBase * escala));
+            }
+        }
+        if (componente instanceof Container) {
+            for (Component hijo : ((Container) componente).getComponents()) {
+                reescalar(hijo, anterior);
+            }
+        }
+    }
+
+    public static boolean esCompacta() {
+        return compacta;
+    }
+
+    public static void setCompacta(boolean nueva) {
+        compacta = nueva;
+    }
+
+    /** Espaciado según la densidad: en modo compacto los márgenes se reducen un 35 %. */
+    public static int espacio(int base) {
+        return compacta ? Math.round(base * 0.65f) : base;
     }
 
     public static String getFamiliaFuente() {

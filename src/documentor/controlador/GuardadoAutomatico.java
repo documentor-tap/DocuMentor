@@ -4,6 +4,10 @@ import documentor.modelo.CuadernoEstudio;
 import documentor.modelo.persistencia.AlmacenLocalJson;
 import documentor.modelo.persistencia.ConvertidorCuaderno;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.SwingWorker;
@@ -15,7 +19,8 @@ import javax.swing.Timer;
  *
  * <p>La copia del cuaderno se toma en el EDT y se escribe en segundo plano; así la interfaz
  * puede seguir modificando el original sin carreras. Los guardados nunca se ejecutan en
- * paralelo: si llega un cambio mientras se escribe, se vuelve a guardar al terminar.</p>
+ * paralelo: si llega un cambio mientras se escribe, se vuelve a guardar al terminar. Puede
+ * haber varios cuadernos pendientes a la vez (p. ej. al cambiar rápido de cuaderno).</p>
  *
  * <p>Tarea DM-85 · área asignada: Brian Alexis Godínez Cruz (BG).</p>
  *
@@ -30,8 +35,8 @@ final class GuardadoAutomatico {
     private final Consumer<CuadernoEstudio> alGuardar;
     private final Consumer<String> alFallar;
 
-    private CuadernoEstudio pendiente;
-    private SwingWorker<CuadernoEstudio, Void> tareaEnCurso;
+    private final Map<String, CuadernoEstudio> pendientes = new LinkedHashMap<>();
+    private volatile SwingWorker<List<CuadernoEstudio>, Void> tareaEnCurso;
 
     /**
      * @param alGuardar se llama en el EDT con la copia guardada (para refrescar listas y la nube)
@@ -50,21 +55,47 @@ final class GuardadoAutomatico {
         if (cuaderno == null || cuaderno.estaVacio()) {
             return;
         }
-        pendiente = cuaderno;
+        pendientes.put(cuaderno.getId(), cuaderno);
         temporizador.restart();
     }
 
-    /** Guarda de inmediato y espera (se usa al cerrar la ventana). */
+    /**
+     * Espera a que termine la escritura en curso (desde un hilo de fondo, nunca desde el EDT);
+     * se usa antes de leer o borrar un cuaderno que se acaba de guardar.
+     */
+    void esperarGuardadoEnCurso() {
+        SwingWorker<List<CuadernoEstudio>, Void> tarea = tareaEnCurso;
+        if (tarea == null) {
+            return;
+        }
+        try {
+            tarea.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            // el error ya se informó en done()
+        }
+    }
+
+    /** Olvida el guardado pendiente de un cuaderno que se va a eliminar. */
+    void descartar(String idCuaderno) {
+        pendientes.remove(idCuaderno);
+    }
+
+    /** Guarda de inmediato todo lo pendiente (más el cuaderno indicado) y espera; se usa al cerrar. */
     void guardarAhora(CuadernoEstudio cuaderno) {
         temporizador.stop();
-        if (cuaderno == null || cuaderno.estaVacio()) {
-            return;
+        if (cuaderno != null && !cuaderno.estaVacio()) {
+            pendientes.put(cuaderno.getId(), cuaderno);
         }
         try {
             if (tareaEnCurso != null) {
                 tareaEnCurso.get();
             }
-            almacen.guardar(ConvertidorCuaderno.copiar(cuaderno));
+            for (CuadernoEstudio c : new ArrayList<>(pendientes.values())) {
+                almacen.guardar(ConvertidorCuaderno.copiar(c));
+            }
+            pendientes.clear();
         } catch (IOException | ExecutionException e) {
             alFallar.accept("No se pudo guardar el cuaderno: " + e.getMessage());
         } catch (InterruptedException e) {
@@ -73,26 +104,33 @@ final class GuardadoAutomatico {
     }
 
     private void iniciarGuardado() {
-        if (pendiente == null) {
+        if (pendientes.isEmpty()) {
             return;
         }
         if (tareaEnCurso != null && !tareaEnCurso.isDone()) {
             temporizador.restart();   // se reintenta cuando termine el guardado actual
             return;
         }
-        final CuadernoEstudio copia = ConvertidorCuaderno.copiar(pendiente);
-        pendiente = null;
-        tareaEnCurso = new SwingWorker<CuadernoEstudio, Void>() {
+        final List<CuadernoEstudio> copias = new ArrayList<>();
+        for (CuadernoEstudio cuaderno : pendientes.values()) {
+            copias.add(ConvertidorCuaderno.copiar(cuaderno));
+        }
+        pendientes.clear();
+        tareaEnCurso = new SwingWorker<List<CuadernoEstudio>, Void>() {
             @Override
-            protected CuadernoEstudio doInBackground() throws IOException {
-                almacen.guardar(copia);
-                return copia;
+            protected List<CuadernoEstudio> doInBackground() throws IOException {
+                for (CuadernoEstudio copia : copias) {
+                    almacen.guardar(copia);
+                }
+                return copias;
             }
 
             @Override
             protected void done() {
                 try {
-                    alGuardar.accept(get());
+                    for (CuadernoEstudio guardado : get()) {
+                        alGuardar.accept(guardado);
+                    }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ex) {
