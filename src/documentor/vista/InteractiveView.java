@@ -121,9 +121,9 @@ public class InteractiveView extends JPanel {
     private final TextoAjustable lblMensajeResultado;
     private final BotonEstilizado btnRepetirExamen;
 
-    // Mapa mental e infografía (vista de esquema; DM-91 y DM-94 las reemplazan por vistas gráficas)
-    private final JPanel pnlContenedorMapa;
-    private final JPanel pnlContenedorInfografia;
+    // Mapa mental (DM-91) e infografía (DM-94)
+    private final MapaMentalView pnlMapaMental;
+    private final InfografiaView pnlInfografia;
 
     private String tarjetaVisible = TARJETA_VACIA;
 
@@ -227,10 +227,8 @@ public class InteractiveView extends JPanel {
                 p -> Color.WHITE), Variante.PRIMARIO);
         btnRepetirExamen.setToolTipText("Volver a responder el mismo examen desde la primera pregunta");
 
-        pnlContenedorMapa = new JPanel(new BorderLayout());
-        pnlContenedorMapa.setOpaque(false);
-        pnlContenedorInfografia = new JPanel(new BorderLayout());
-        pnlContenedorInfografia.setOpaque(false);
+        pnlMapaMental = new MapaMentalView();
+        pnlInfografia = new InfografiaView();
 
         pnlTarjetas.add(centrar(crearPanelVacio()), TARJETA_VACIA);
         pnlTarjetas.add(centrar(crearPanelHerramientaVacia()), TARJETA_HERRAMIENTA_VACIA);
@@ -238,8 +236,8 @@ public class InteractiveView extends JPanel {
         pnlTarjetas.add(centrar(pnlFlashcards), TARJETA_FLASHCARDS);
         pnlTarjetas.add(centrar(pnlExamen), TARJETA_EXAMEN);
         pnlTarjetas.add(centrar(crearPanelResultado()), TARJETA_RESULTADO);
-        pnlTarjetas.add(pnlContenedorMapa, TARJETA_MAPA);
-        pnlTarjetas.add(pnlContenedorInfografia, TARJETA_INFOGRAFIA);
+        pnlTarjetas.add(pnlMapaMental, TARJETA_MAPA);
+        pnlTarjetas.add(pnlInfografia, TARJETA_INFOGRAFIA);
         add(pnlBarra, BorderLayout.NORTH);
         add(pnlTarjetas, BorderLayout.CENTER);
         marcarPestana(Herramienta.FLASHCARDS);
@@ -566,39 +564,24 @@ public class InteractiveView extends JPanel {
         mostrar(TARJETA_RESULTADO);
     }
 
-    /**
-     * Muestra un mapa mental o una infografía como esquema de texto desplazable.
-     * @param herramienta {@link Herramienta#MAPA_MENTAL} o {@link Herramienta#INFOGRAFIA}
-     */
-    public void mostrarEsquema(Herramienta herramienta, String titulo, String esquema) {
-        JPanel contenedor = herramienta == Herramienta.MAPA_MENTAL ? pnlContenedorMapa : pnlContenedorInfografia;
-        contenedor.removeAll();
-        PanelRedondeado tarjeta = new PanelRedondeado(new BorderLayout(0, 14), 18, p -> p.superficie, p -> p.borde);
-        tarjeta.setBorder(new EmptyBorder(GestorTema.espacio(28), GestorTema.espacio(34), GestorTema.espacio(28),
-                GestorTema.espacio(34)));
-        JLabel lblTitulo = conTexto(new JLabel(titulo, new IconoVectorial(herramienta.icono, 22, p -> p.acento),
-                JLabel.LEFT), p -> p.texto);
-        lblTitulo.setFont(GestorTema.fuente(Font.BOLD, 20f));
-        lblTitulo.setIconTextGap(10);
-        TextoAjustable lblEsquema = conTexto(new TextoAjustable(esquema, GestorTema.fuente(Font.PLAIN, 15f), false),
-                p -> p.texto);
-        tarjeta.add(lblTitulo, BorderLayout.NORTH);
-        tarjeta.add(lblEsquema, BorderLayout.CENTER);
-        JPanel envoltura = new JPanel(new BorderLayout());
-        envoltura.setOpaque(false);
-        envoltura.setBorder(new EmptyBorder(GestorTema.espacio(24), GestorTema.espacio(28), GestorTema.espacio(24),
-                GestorTema.espacio(28)));
-        envoltura.add(tarjeta, BorderLayout.NORTH);
-        JScrollPane scr = new JScrollPane(envoltura);
-        scr.setOpaque(false);
-        scr.getViewport().setOpaque(false);
-        scr.setBorder(null);
-        scr.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        ScrollBarModerno.aplicar(scr);
-        contenedor.add(scr, BorderLayout.CENTER);
-        contenedor.revalidate();
-        marcarPestana(herramienta);
-        mostrar(herramienta == Herramienta.MAPA_MENTAL ? TARJETA_MAPA : TARJETA_INFOGRAFIA);
+    /** Muestra la pestaña del mapa mental (el Controlador ya cargó sus datos en la vista). */
+    public void mostrarMapaMental() {
+        marcarPestana(Herramienta.MAPA_MENTAL);
+        mostrar(TARJETA_MAPA);
+    }
+
+    /** Muestra la pestaña de la infografía (el Controlador ya cargó sus datos en la vista). */
+    public void mostrarInfografia() {
+        marcarPestana(Herramienta.INFOGRAFIA);
+        mostrar(TARJETA_INFOGRAFIA);
+    }
+
+    public MapaMentalView getMapaMentalView() {
+        return pnlMapaMental;
+    }
+
+    public InfografiaView getInfografiaView() {
+        return pnlInfografia;
     }
 
     public String getTarjetaVisible() {
