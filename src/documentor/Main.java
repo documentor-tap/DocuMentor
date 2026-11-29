@@ -5,6 +5,7 @@ import documentor.modelo.ExportadorMaterial;
 import documentor.modelo.LectorDocumentos;
 import documentor.modelo.SesionEstudio;
 import documentor.modelo.ia.ConfiguracionIA;
+import documentor.modelo.persistencia.AlmacenLocalJson;
 import documentor.vista.VentanaPrincipal;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -34,8 +35,8 @@ public final class Main {
             // decide el motor (OpenRouter o simulador) y puede cambiarlo en caliente.
             ConfiguracionIA configuracion = ConfiguracionIA.cargar(Main.class);
             VentanaPrincipal vista = new VentanaPrincipal();
-            ControladorPrincipal controlador = new ControladorPrincipal(
-                    vista, new SesionEstudio(), configuracion, new LectorDocumentos(), new ExportadorMaterial());
+            ControladorPrincipal controlador = new ControladorPrincipal(vista, new SesionEstudio(), configuracion,
+                    new LectorDocumentos(), new ExportadorMaterial(), AlmacenLocalJson.enCarpetaPredeterminada());
             controlador.iniciar();
         });
     }

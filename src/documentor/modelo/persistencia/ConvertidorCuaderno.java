@@ -5,6 +5,7 @@ import documentor.modelo.Flashcard;
 import documentor.modelo.IntentoExamen;
 import documentor.modelo.PreguntaExamen;
 import documentor.modelo.ReferenciaContexto;
+import documentor.modelo.ia.JsonSimple;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -191,6 +192,14 @@ public final class ConvertidorCuaderno {
         } catch (IllegalArgumentException omitida) {
             return null;   // pregunta dañada: se omite
         }
+    }
+
+    /**
+     * Copia profunda e independiente del cuaderno. El Controlador la toma en el EDT y la
+     * guarda en segundo plano, así la interfaz puede seguir modificando el original.
+     */
+    public static CuadernoEstudio copiar(CuadernoEstudio cuaderno) {
+        return desdeMapa(JsonSimple.parsear(JsonSimple.serializar(aMapa(cuaderno), false)));
     }
 
     // ------------------------------------------------------------------ Utilidades

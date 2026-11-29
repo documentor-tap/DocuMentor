@@ -267,6 +267,13 @@ public class CuadernoEstudio {
         return pendientes;
     }
 
+    /** {@code true} si no tiene fuentes ni material (no vale la pena guardarlo). */
+    public boolean estaVacio() {
+        return nombreDocumento == null && textoDocumento.trim().isEmpty() && listaContextos.isEmpty()
+                && listaFlashcards.isEmpty() && listaPreguntas.isEmpty() && mapaMental == null && infografia == null
+                && listaIntentos.isEmpty();
+    }
+
     /** Texto donde busca el panel de cuadernos: título, fuentes y contenido. */
     public boolean contiene(String consulta) {
         if (consulta == null || consulta.trim().isEmpty()) {
