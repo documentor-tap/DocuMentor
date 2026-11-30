@@ -32,12 +32,15 @@ Ejecutadas el 29/11/2026 por Ángel Ismael con JDK 25 compilando con `--release 
 | # | Pasos | Resultado esperado | Resultado |
 |---|---|---|---|
 | C1 | Guardar una API key real en ⚙ | Barra: «OpenRouter · …» y «Quedan N de M peticiones hoy» | Pendiente |
-| C2 | Generar mapa mental e infografía con un PDF de varias páginas | Contenido coherente; la barra muestra el modelo que respondió | Pendiente |
+| C2 | Generar mapa mental e infografía con un PDF de varias páginas | Contenido coherente; la barra muestra el modelo que respondió | **Parcial** (29/11): con `ejemplo_requisitos.txt` (no PDF) OpenRouter generó mapa (4 ramas), infografía y examen coherentes con el texto. Falta probar con un PDF de varias páginas y revisar la barra |
 | C3 | Desconectar Internet y generar | Aviso «se generó con el simulador local» y barra en amarillo | Pendiente |
-| C4 | Ejecutar `supabase_esquema.sql` y configurar `supabase.url` / `supabase.anon.key` | Se crea `usuario.device.id`; la barra dice «Supabase al día» | Pendiente |
-| C5 | Terminar un examen | Aparece una fila en `historial_examenes` | Pendiente |
+| C4 | Ejecutar `supabase_esquema.sql` y configurar `supabase.url` / `supabase.anon.key` | Se crea `usuario.device.id`; la barra dice «Supabase al día» | **Pasó** (29/11): el SQL corrió sin errores, se generó `usuario.device.id` y el cuaderno y las preferencias llegaron a sus tablas. La barra no se capturó |
+| C5 | Terminar un examen | Aparece una fila en `historial_examenes` | **Pasó** (29/11): llegó la fila del intento (3 preguntas sin responder → 0 %) |
 | C6 | Borrar `~/.documentor/cuadernos` y abrir la app (mismo `device_id`) | Los cuadernos se restauran desde la nube | Pendiente |
 | C7 | Sin Internet con Supabase configurado | Barra: «Supabase sin conexión · modo local»; no hay ventanas de error | Pendiente |
+| C8 | Con la anon key, intentar insertar en `preferencias_usuario` una fila de otro `device_id` | Supabase la rechaza por RLS | **Pasó** (29/11): respuesta 401 «new row violates row-level security policy» |
+
+Las filas C2, C4, C5 y C8 las ejecutó Ángel Ismael el 29/11/2026 con un proyecto real de Supabase y una API key real de OpenRouter; los datos se revisaron por la API REST con el `device_id` de la prueba.
 
 ## D. PDF de contexto movidos (DM-97 · Uriel)
 
