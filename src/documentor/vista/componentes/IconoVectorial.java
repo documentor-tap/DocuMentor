@@ -27,7 +27,8 @@ public class IconoVectorial implements Icon {
     public enum Tipo {
         LIBROS, CARPETA, SOL, LUNA, LAPIZ, PAPELERA, RAYO, DOCUMENTO,
         VOLTEAR, EXPORTAR, ZOOM_MAS, ZOOM_MENOS, SELECCION,
-        ENGRANE, CERRAR, MAS, MENOS, CLIP, OJO, OJO_TACHADO, LLAVE, EXPANDIR, CONTRAER, GUARDAR, ESCUDO, NUBE
+        ENGRANE, CERRAR, MAS, MENOS, CLIP, OJO, OJO_TACHADO, LLAVE, EXPANDIR, CONTRAER, GUARDAR, ESCUDO, NUBE,
+        BUSCAR, CUADERNO, MAPA, GRAFICA, ALERTA, PUNTOS, LISTA, BARRA_LATERAL
     }
 
     private static final Color AMARILLO = Color.decode("#FBBF24");
@@ -337,6 +338,68 @@ public class IconoVectorial implements Icon {
                 g2.draw(nube);
                 break;
             }
+            case BUSCAR:
+                g2.draw(new Ellipse2D.Double(2, 2, 8.5, 8.5));
+                g2.draw(new Line2D.Double(9.4, 9.4, 14, 14));
+                break;
+            case CUADERNO:
+                g2.draw(new RoundRectangle2D.Double(3.5, 1.5, 10, 13, 2, 2));
+                g2.draw(new Line2D.Double(6, 1.5, 6, 14.5));
+                g2.draw(new Line2D.Double(8, 5, 11.5, 5));
+                g2.draw(new Line2D.Double(8, 7.5, 11.5, 7.5));
+                g2.draw(new Line2D.Double(2, 4, 4.5, 4));
+                g2.draw(new Line2D.Double(2, 8, 4.5, 8));
+                g2.draw(new Line2D.Double(2, 12, 4.5, 12));
+                break;
+            case MAPA: {
+                g2.draw(new Ellipse2D.Double(5.5, 6, 5, 4));
+                Path2D ramas = new Path2D.Double();
+                ramas.moveTo(5.5, 8);
+                ramas.curveTo(4, 8, 4, 3.5, 2, 3.5);
+                ramas.moveTo(5.5, 8);
+                ramas.curveTo(4, 8, 4, 12.5, 2, 12.5);
+                ramas.moveTo(10.5, 8);
+                ramas.curveTo(12, 8, 12, 3.5, 14, 3.5);
+                ramas.moveTo(10.5, 8);
+                ramas.curveTo(12, 8, 12, 12.5, 14, 12.5);
+                g2.draw(ramas);
+                g2.fill(new Ellipse2D.Double(0.8, 2.3, 2.4, 2.4));
+                g2.fill(new Ellipse2D.Double(0.8, 11.3, 2.4, 2.4));
+                g2.fill(new Ellipse2D.Double(12.8, 2.3, 2.4, 2.4));
+                g2.fill(new Ellipse2D.Double(12.8, 11.3, 2.4, 2.4));
+                break;
+            }
+            case GRAFICA:
+                g2.draw(new RoundRectangle2D.Double(1.5, 1.5, 13, 13, 2.5, 2.5));
+                g2.fill(new RoundRectangle2D.Double(4, 8.5, 2, 4, 0.8, 0.8));
+                g2.fill(new RoundRectangle2D.Double(7, 5.5, 2, 7, 0.8, 0.8));
+                g2.fill(new RoundRectangle2D.Double(10, 3.5, 2, 9, 0.8, 0.8));
+                break;
+            case ALERTA: {
+                Path2D triangulo = new Path2D.Double();
+                triangulo.moveTo(8, 1.8);
+                triangulo.lineTo(14.8, 14);
+                triangulo.lineTo(1.2, 14);
+                triangulo.closePath();
+                g2.draw(triangulo);
+                g2.draw(new Line2D.Double(8, 6.2, 8, 9.6));
+                g2.fill(new Ellipse2D.Double(7.2, 11.2, 1.6, 1.6));
+                break;
+            }
+            case PUNTOS:
+                g2.fill(new Ellipse2D.Double(2, 6.8, 2.4, 2.4));
+                g2.fill(new Ellipse2D.Double(6.8, 6.8, 2.4, 2.4));
+                g2.fill(new Ellipse2D.Double(11.6, 6.8, 2.4, 2.4));
+                break;
+            case LISTA:
+                g2.draw(new Line2D.Double(2, 4, 14, 4));
+                g2.draw(new Line2D.Double(2, 8, 14, 8));
+                g2.draw(new Line2D.Double(2, 12, 14, 12));
+                break;
+            case BARRA_LATERAL:
+                g2.draw(new RoundRectangle2D.Double(1.5, 2.5, 13, 11, 2, 2));
+                g2.fill(new Rectangle2D.Double(1.5, 2.5, 4.5, 11));
+                break;
             default:
                 break;
         }

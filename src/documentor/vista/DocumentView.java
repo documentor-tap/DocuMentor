@@ -10,15 +10,19 @@ import documentor.vista.componentes.IconoVectorial.Tipo;
 import documentor.vista.componentes.PanelRedondeado;
 import documentor.vista.componentes.ScrollBarModerno;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -30,44 +34,74 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicMenuItemUI;
 
 /**
- * Panel izquierdo (40 %): nombre del archivo, controles de zoom, texto del
- * documento en solo lectura y botones de generación.
+ * Columna central «Fuentes» (Sprint 5 · v1.2): editor/visor del texto del cuaderno con zoom,
+ * tarjetas de los PDF de contexto (con alerta si el archivo se movió o cambió en disco) y el
+ * menú «Generar desde selección» para las cuatro herramientas.
+ *
+ * <p>Tarea DM-90 · área asignada: Carlos Emiliano Salazar Alanis (CS).</p>
+ *
+ * @author Ángel Ismael Rivera García
  */
 public class DocumentView extends JPanel {
 
+    private static final long serialVersionUID = 1L;
     private static final String TEXTO_SIN_DOCUMENTO = "Ningún documento cargado";
-    private static final String PLACEHOLDER = "Abre un documento .txt o .pdf para ver aquí su contenido.";
+    private static final String PLACEHOLDER = "Abre un documento .txt o .pdf, o pulsa «Editar» para escribir tus notas.";
+
+    /** Situación de un PDF de contexto en disco. */
+    public enum Alerta { NINGUNA, MODIFICADO, NO_ENCONTRADO }
+
+    /** Datos de una tarjeta de PDF de contexto (la Vista no conoce el Modelo). */
+    public static final class FilaContexto {
+        public final String nombre;
+        public final String detalle;
+        public final Alerta alerta;
+
+        public FilaContexto(String nombre, String detalle, Alerta alerta) {
+            this.nombre = nombre;
+            this.detalle = detalle;
+            this.alerta = alerta == null ? Alerta.NINGUNA : alerta;
+        }
+    }
 
     private final JLabel lblNombreArchivo;
     private final JLabel lblTamanoFuente;
     private final BotonEstilizado btnZoomOut;
     private final BotonEstilizado btnZoomIn;
+    private final BotonEstilizado btnEditarTexto;
     private final JTextArea txtContenidoPDF;
     private final JScrollPane scrContenido;
-    private final BotonEstilizado btnGenerarFlashcards;
-    private final BotonEstilizado btnGenerarExamen;
+    private final PanelRedondeado pnlMarcoTexto;
     private final BotonEstilizado btnGenerarSeleccion;
     private final JPopupMenu popGeneracionSeleccion;
     private final JMenuItem mniFlashcardsSeleccion;
     private final JMenuItem mniExamenSeleccion;
+    private final JMenuItem mniMapaSeleccion;
+    private final JMenuItem mniInfografiaSeleccion;
 
     // HU-18: PDF de contexto
     private final JLabel lblContexto;
     private final BotonEstilizado btnAgregarContexto;
     private final JPanel pnlListaContexto;
-    private java.util.function.IntConsumer accionQuitarContexto = i -> { };
+    private IntConsumer accionQuitarContexto = i -> { };
+    private IntConsumer accionUbicarContexto = i -> { };
+    private boolean editando;
 
     public DocumentView() {
-        super(new BorderLayout(0, 14));
+        super(new BorderLayout(0, 12));
         conFondo(this, p -> p.superficie);
-        setBorder(new EmptyBorder(20, 24, 20, 24));
+        setBorder(new EmptyBorder(16, 20, 16, 20));
 
-        // ---------- Cabecera: nombre de archivo + zoom
+        // ---------- Cabecera: «Fuentes», documento, editar y zoom
+        JLabel lblSeccion = conTexto(new JLabel("FUENTES"), p -> p.textoSecundario);
+        lblSeccion.setFont(GestorTema.fuente(Font.BOLD, 11.5f));
         lblNombreArchivo = conTexto(new JLabel(TEXTO_SIN_DOCUMENTO, new IconoVectorial(Tipo.DOCUMENTO, 18), JLabel.LEFT),
                 p -> p.texto);
         lblNombreArchivo.setFont(GestorTema.fuente(Font.BOLD, 15f));
         lblNombreArchivo.setIconTextGap(8);
 
+        btnEditarTexto = new BotonEstilizado("Editar", new IconoVectorial(Tipo.LAPIZ, 15), Variante.FANTASMA);
+        btnEditarTexto.setToolTipText("Escribir o corregir el texto del cuaderno (Listo = guardar)");
         btnZoomOut = new BotonEstilizado("", new IconoVectorial(Tipo.ZOOM_MENOS, 16), Variante.FANTASMA);
         btnZoomOut.setToolTipText("Reducir texto (−2 pt)");
         btnZoomIn = new BotonEstilizado("", new IconoVectorial(Tipo.ZOOM_MAS, 16), Variante.FANTASMA);
@@ -76,19 +110,27 @@ public class DocumentView extends JPanel {
         lblTamanoFuente.setFont(GestorTema.fuente(Font.PLAIN, 12f));
         lblTamanoFuente.setToolTipText("Tamaño actual del texto del documento");
 
-        JPanel pnlZoom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
-        pnlZoom.setOpaque(false);
-        pnlZoom.add(btnZoomOut);
-        pnlZoom.add(lblTamanoFuente);
-        pnlZoom.add(btnZoomIn);
+        JPanel pnlHerramientas = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+        pnlHerramientas.setOpaque(false);
+        pnlHerramientas.add(btnEditarTexto);
+        pnlHerramientas.add(Box.createHorizontalStrut(4));
+        pnlHerramientas.add(btnZoomOut);
+        pnlHerramientas.add(lblTamanoFuente);
+        pnlHerramientas.add(btnZoomIn);
 
-        JPanel pnlCabecera = new JPanel(new BorderLayout(8, 0));
+        JPanel pnlFilaSuperior = new JPanel(new BorderLayout(8, 0));
+        pnlFilaSuperior.setOpaque(false);
+        pnlFilaSuperior.add(lblSeccion, BorderLayout.WEST);
+        pnlFilaSuperior.add(pnlHerramientas, BorderLayout.EAST);
+        JPanel pnlCabecera = new JPanel(new BorderLayout(0, 2));
         pnlCabecera.setOpaque(false);
+        pnlCabecera.add(pnlFilaSuperior, BorderLayout.NORTH);
         pnlCabecera.add(lblNombreArchivo, BorderLayout.CENTER);
-        pnlCabecera.add(pnlZoom, BorderLayout.EAST);
 
-        // ---------- Cuerpo: área de texto de solo lectura
+        // ---------- Cuerpo: editor/visor
         txtContenidoPDF = new JTextArea() {
+            private static final long serialVersionUID = 1L;
+
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
@@ -110,9 +152,10 @@ public class DocumentView extends JPanel {
         txtContenidoPDF.setLineWrap(true);
         txtContenidoPDF.setWrapStyleWord(true);
         txtContenidoPDF.setFont(GestorTema.fuente(Font.PLAIN, 16f));
+        txtContenidoPDF.putClientProperty(GestorTema.PROP_SIN_ESCALA, Boolean.TRUE);   // tiene su propio zoom
         txtContenidoPDF.setBorder(new EmptyBorder(14, 16, 14, 16));
         txtContenidoPDF.getCaret().setVisible(false);
-        txtContenidoPDF.setToolTipText("Texto del documento (solo lectura). Resalta un fragmento para generar material solo con él");
+        txtContenidoPDF.setToolTipText("Texto del cuaderno. Resalta un fragmento para generar material solo con él");
         GestorTema.aplicarTema(txtContenidoPDF);
 
         scrContenido = conFondo(new JScrollPane(txtContenidoPDF), p -> p.fondo);
@@ -121,53 +164,28 @@ public class DocumentView extends JPanel {
         scrContenido.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         ScrollBarModerno.aplicar(scrContenido);
 
-        PanelRedondeado pnlMarcoTexto = new PanelRedondeado(new BorderLayout(), 12, p -> p.fondo, p -> p.borde);
+        pnlMarcoTexto = new PanelRedondeado(new BorderLayout(), 12, p -> p.fondo, p -> p.borde);
         pnlMarcoTexto.setBorder(new EmptyBorder(4, 4, 4, 4));
         pnlMarcoTexto.add(scrContenido, BorderLayout.CENTER);
 
-        // ---------- Pie: botones de generación
-        btnGenerarFlashcards = new BotonEstilizado("Generar Flashcards", new IconoVectorial(Tipo.RAYO, 16),
-                Variante.PRIMARIO);
-        btnGenerarExamen = new BotonEstilizado("Generar Examen", new IconoVectorial(Tipo.DOCUMENTO, 16),
-                Variante.SECUNDARIO);
-        btnGenerarFlashcards.setToolTipText("Crear tarjetas de repaso con todo el documento (te pregunta cuántas)");
-        btnGenerarExamen.setToolTipText("Crear un examen de opción múltiple con todo el documento (te pregunta cuántas)");
+        // ---------- Generar desde selección (cuatro herramientas)
         btnGenerarSeleccion = new BotonEstilizado("Generar desde selección", new IconoVectorial(Tipo.SELECCION, 16),
                 Variante.SECUNDARIO);
         btnGenerarSeleccion.setToolTipText("Resalta un fragmento del texto y genera material solo con él");
-
-        JPanel pnlAcciones = new JPanel(new GridBagLayout());
-        pnlAcciones.setOpaque(false);
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.weightx = 0.5;
-        gbc.gridy = 0;
-        gbc.gridx = 0;
-        gbc.insets = new Insets(0, 0, 10, 6);
-        pnlAcciones.add(btnGenerarFlashcards, gbc);
-        gbc.gridx = 1;
-        gbc.insets = new Insets(0, 6, 10, 0);
-        pnlAcciones.add(btnGenerarExamen, gbc);
-        gbc.gridx = 0;
-        gbc.gridy = 1;
-        gbc.gridwidth = 2;
-        gbc.weightx = 1;
-        gbc.insets = new Insets(0, 0, 0, 0);
-        pnlAcciones.add(btnGenerarSeleccion, gbc);
-
-        // ---------- Menú emergente de "Generar desde selección"
         popGeneracionSeleccion = new JPopupMenu();
         mniFlashcardsSeleccion = crearItemMenu("Flashcards del fragmento", Tipo.RAYO);
         mniExamenSeleccion = crearItemMenu("Examen del fragmento", Tipo.DOCUMENTO);
-        mniFlashcardsSeleccion.setToolTipText("Flashcards solo con el texto resaltado");
-        mniExamenSeleccion.setToolTipText("Examen solo con el texto resaltado");
+        mniMapaSeleccion = crearItemMenu("Mapa mental del fragmento", Tipo.MAPA);
+        mniInfografiaSeleccion = crearItemMenu("Infografía del fragmento", Tipo.GRAFICA);
         popGeneracionSeleccion.add(mniFlashcardsSeleccion);
         popGeneracionSeleccion.add(mniExamenSeleccion);
+        popGeneracionSeleccion.add(mniMapaSeleccion);
+        popGeneracionSeleccion.add(mniInfografiaSeleccion);
 
-        // ---------- HU-18: PDF de contexto (se envían completos a la IA)
+        // ---------- HU-18: PDF de contexto
         lblContexto = conTexto(new JLabel(), p -> p.texto);
         lblContexto.setFont(GestorTema.fuente(Font.BOLD, 13f));
-        lblContexto.setToolTipText("PDF originales que la IA usa como contexto, además del documento abierto");
+        lblContexto.setToolTipText("PDF originales que la IA usa como contexto, además del texto del cuaderno");
         btnAgregarContexto = new BotonEstilizado("Agregar PDF", new IconoVectorial(Tipo.CLIP, 15), Variante.FANTASMA);
         btnAgregarContexto.setToolTipText("Adjuntar uno o varios PDF completos (máx. "
                 + documentor.modelo.ArchivoContexto.MAXIMO_ARCHIVOS + ", 10 MB c/u). La IA en línea los lee "
@@ -179,25 +197,23 @@ public class DocumentView extends JPanel {
 
         pnlListaContexto = new JPanel();
         pnlListaContexto.setOpaque(false);
-        pnlListaContexto.setLayout(new javax.swing.BoxLayout(pnlListaContexto, javax.swing.BoxLayout.Y_AXIS));
+        pnlListaContexto.setLayout(new BoxLayout(pnlListaContexto, BoxLayout.Y_AXIS));
 
         JPanel pnlContexto = new JPanel(new BorderLayout(0, 6));
         pnlContexto.setOpaque(false);
-        pnlContexto.setBorder(new EmptyBorder(0, 0, 12, 0));
+        pnlContexto.setBorder(new EmptyBorder(0, 0, 10, 0));
         pnlContexto.add(pnlEncabezadoContexto, BorderLayout.NORTH);
         pnlContexto.add(pnlListaContexto, BorderLayout.CENTER);
-        mostrarContextos(java.util.Collections.<String>emptyList(), java.util.Collections.<String>emptyList());
+        mostrarContextos(java.util.Collections.<FilaContexto>emptyList());
 
         JPanel pnlSur = new JPanel(new BorderLayout());
         pnlSur.setOpaque(false);
         pnlSur.add(pnlContexto, BorderLayout.NORTH);
-        pnlSur.add(pnlAcciones, BorderLayout.SOUTH);
+        pnlSur.add(btnGenerarSeleccion, BorderLayout.SOUTH);
 
         add(pnlCabecera, BorderLayout.NORTH);
         add(pnlMarcoTexto, BorderLayout.CENTER);
         add(pnlSur, BorderLayout.SOUTH);
-
-        habilitarGeneracion(false);
         habilitarGeneracionSeleccion(false);
     }
 
@@ -212,17 +228,19 @@ public class DocumentView extends JPanel {
         return item;
     }
 
-    // ------------------------------------------------------------------ API para el Controlador
+    // ------------------------------------------------------------------ Documento
 
     public void mostrarDocumento(String nombreArchivo, String contenido) {
+        terminarEdicion();
         lblNombreArchivo.setText(nombreArchivo);
-        lblNombreArchivo.setToolTipText("Documento abierto: " + nombreArchivo);
+        lblNombreArchivo.setToolTipText("Documento del cuaderno: " + nombreArchivo);
         txtContenidoPDF.setText(contenido);
         txtContenidoPDF.setCaretPosition(0);
     }
 
     /** Vacía el visor (cuaderno sin documento principal). */
     public void mostrarSinDocumento() {
+        terminarEdicion();
         lblNombreArchivo.setText(TEXTO_SIN_DOCUMENTO);
         lblNombreArchivo.setToolTipText(null);
         txtContenidoPDF.setText("");
@@ -236,6 +254,37 @@ public class DocumentView extends JPanel {
         return txtContenidoPDF.getSelectedText();
     }
 
+    // ------------------------------------------------------------------ Edición del texto
+
+    public boolean estaEditando() {
+        return editando;
+    }
+
+    /** Hace editable el texto; el botón cambia a «Listo». */
+    public void iniciarEdicion() {
+        editando = true;
+        txtContenidoPDF.setEditable(true);
+        txtContenidoPDF.getCaret().setVisible(true);
+        txtContenidoPDF.requestFocusInWindow();
+        btnEditarTexto.setText("Listo");
+        btnEditarTexto.setIcon(new IconoVectorial(Tipo.GUARDAR, 15, p -> p.exito));
+        pnlMarcoTexto.setColorBorde(p -> p.acento);
+    }
+
+    /** Vuelve a solo lectura (el Controlador ya leyó el texto). */
+    public void terminarEdicion() {
+        editando = false;
+        txtContenidoPDF.setEditable(false);
+        txtContenidoPDF.getCaret().setVisible(false);
+        btnEditarTexto.setText("Editar");
+        btnEditarTexto.setIcon(new IconoVectorial(Tipo.LAPIZ, 15));
+        pnlMarcoTexto.setColorBorde(p -> p.borde);
+    }
+
+    public JButton getBtnEditarTexto() {
+        return btnEditarTexto;
+    }
+
     public int getTamanoFuente() {
         return txtContenidoPDF.getFont().getSize();
     }
@@ -247,58 +296,87 @@ public class DocumentView extends JPanel {
         btnZoomOut.setEnabled(puedeReducir);
     }
 
-    // ------------------------------------------------------------------ HU-18: PDF de contexto
+    // ------------------------------------------------------------------ PDF de contexto (HU-18 / DM-90)
 
-    /**
-     * Muestra la lista de PDF de contexto (una fila por archivo con botón para quitarlo).
-     * @param nombres      nombre de cada archivo
-     * @param descripciones tamaño y si es legible sin Internet
-     */
-    public void mostrarContextos(java.util.List<String> nombres, java.util.List<String> descripciones) {
+    /** Tarjetas de los PDF de contexto; las que tienen alerta muestran el motivo y cómo resolverlo. */
+    public void mostrarContextos(List<FilaContexto> filas) {
         pnlListaContexto.removeAll();
-        lblContexto.setText("PDF de contexto (" + nombres.size() + "/"
-                + documentor.modelo.ArchivoContexto.MAXIMO_ARCHIVOS + ")");
-        if (nombres.isEmpty()) {
+        int disponibles = 0;
+        for (FilaContexto fila : filas) {
+            if (fila.alerta != Alerta.NO_ENCONTRADO) {
+                disponibles++;
+            }
+        }
+        lblContexto.setText("PDF de contexto (" + disponibles + "/" + documentor.modelo.ArchivoContexto.MAXIMO_ARCHIVOS + ")");
+        if (filas.isEmpty()) {
             JLabel lblVacio = conTexto(new JLabel("Opcional: adjunta PDF completos para que la IA los use como contexto."),
                     p -> p.textoSecundario);
             lblVacio.setFont(GestorTema.fuente(Font.PLAIN, 12f));
             lblVacio.setAlignmentX(LEFT_ALIGNMENT);
             pnlListaContexto.add(lblVacio);
         }
-        for (int i = 0; i < nombres.size(); i++) {
-            final int indice = i;
-            PanelRedondeado pnlFila = new PanelRedondeado(new BorderLayout(8, 0), 10, p -> p.fondo, p -> p.borde);
-            pnlFila.setBorder(new EmptyBorder(5, 10, 5, 4));
-            JLabel lblNombre = conTexto(new JLabel(nombres.get(i), new IconoVectorial(Tipo.DOCUMENTO, 15), JLabel.LEFT),
-                    p -> p.texto);
-            lblNombre.setFont(GestorTema.fuente(Font.BOLD, 12f));
-            lblNombre.setToolTipText(nombres.get(i) + " — " + descripciones.get(i));
-            JLabel lblDetalle = conTexto(new JLabel(descripciones.get(i)), p -> p.textoSecundario);
-            lblDetalle.setFont(GestorTema.fuente(Font.PLAIN, 11f));
-            JPanel pnlTextos = new JPanel(new java.awt.GridLayout(2, 1));
-            pnlTextos.setOpaque(false);
-            pnlTextos.add(lblNombre);
-            pnlTextos.add(lblDetalle);
-            BotonEstilizado btnQuitar = new BotonEstilizado("", new IconoVectorial(Tipo.CERRAR, 12, p -> p.textoSecundario),
-                    Variante.FANTASMA);
-            btnQuitar.setToolTipText("Quitar «" + nombres.get(i) + "» del contexto");
-            btnQuitar.addActionListener(e -> accionQuitarContexto.accept(indice));
-            pnlFila.add(pnlTextos, BorderLayout.CENTER);
-            pnlFila.add(btnQuitar, BorderLayout.EAST);
-            pnlFila.setAlignmentX(LEFT_ALIGNMENT);
-            pnlFila.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, pnlFila.getPreferredSize().height));
-            pnlListaContexto.add(pnlFila);
-            pnlListaContexto.add(javax.swing.Box.createVerticalStrut(4));
+        for (int i = 0; i < filas.size(); i++) {
+            pnlListaContexto.add(crearTarjetaContexto(filas.get(i), i));
+            pnlListaContexto.add(Box.createVerticalStrut(GestorTema.espacio(6)));
         }
-        btnAgregarContexto.setEnabled(nombres.size() < documentor.modelo.ArchivoContexto.MAXIMO_ARCHIVOS);
+        btnAgregarContexto.setEnabled(disponibles < documentor.modelo.ArchivoContexto.MAXIMO_ARCHIVOS);
         GestorTema.aplicarTema(pnlListaContexto);
         revalidate();
         repaint();
     }
 
-    /** El Controlador indica qué hacer al pulsar la ✕ de una fila (recibe el índice). */
-    public void setAccionQuitarContexto(java.util.function.IntConsumer accion) {
+    private PanelRedondeado crearTarjetaContexto(FilaContexto fila, int indice) {
+        Function<GestorTema.Paleta, Color> colorAlerta = fila.alerta == Alerta.NO_ENCONTRADO ? p -> p.peligro
+                : fila.alerta == Alerta.MODIFICADO ? p -> p.advertencia : null;
+        PanelRedondeado tarjeta = new PanelRedondeado(new BorderLayout(10, 0), 10, p -> p.fondo,
+                colorAlerta != null ? colorAlerta : p -> p.borde);
+        int v = GestorTema.espacio(7);
+        tarjeta.setBorder(new EmptyBorder(v, 10, v, 4));
+        JLabel lblIcono = new JLabel(new IconoVectorial(colorAlerta != null ? Tipo.ALERTA : Tipo.DOCUMENTO, 18,
+                colorAlerta != null ? colorAlerta : p -> p.acento));
+        JLabel lblNombre = conTexto(new JLabel(fila.nombre), p -> p.texto);
+        lblNombre.setFont(GestorTema.fuente(Font.BOLD, 12.5f));
+        String detalle = fila.alerta == Alerta.NO_ENCONTRADO ? "Se movió o se borró: " + fila.detalle
+                : fila.alerta == Alerta.MODIFICADO ? "Cambió en disco desde que se agregó · " + fila.detalle : fila.detalle;
+        JLabel lblDetalle = conTexto(new JLabel(detalle), colorAlerta != null ? colorAlerta : p -> p.textoSecundario);
+        lblDetalle.setFont(GestorTema.fuente(Font.PLAIN, 11f));
+        lblNombre.setToolTipText(fila.nombre + " — " + detalle);
+        lblDetalle.setToolTipText(detalle);
+        JPanel pnlTextos = new JPanel(new java.awt.GridLayout(2, 1));
+        pnlTextos.setOpaque(false);
+        pnlTextos.add(lblNombre);
+        pnlTextos.add(lblDetalle);
+
+        JPanel pnlBotones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        pnlBotones.setOpaque(false);
+        if (fila.alerta == Alerta.NO_ENCONTRADO) {
+            BotonEstilizado btnUbicar = new BotonEstilizado("Ubicar", new IconoVectorial(Tipo.BUSCAR, 13), Variante.FANTASMA);
+            btnUbicar.setToolTipText("Buscar «" + fila.nombre + "» en su nueva ubicación");
+            btnUbicar.addActionListener(e -> accionUbicarContexto.accept(indice));
+            pnlBotones.add(btnUbicar);
+        }
+        BotonEstilizado btnQuitar = new BotonEstilizado("", new IconoVectorial(Tipo.CERRAR, 12, p -> p.textoSecundario),
+                Variante.FANTASMA);
+        btnQuitar.setToolTipText("Quitar «" + fila.nombre + "» del cuaderno");
+        btnQuitar.addActionListener(e -> accionQuitarContexto.accept(indice));
+        pnlBotones.add(btnQuitar);
+
+        tarjeta.add(lblIcono, BorderLayout.WEST);
+        tarjeta.add(pnlTextos, BorderLayout.CENTER);
+        tarjeta.add(pnlBotones, BorderLayout.EAST);
+        tarjeta.setAlignmentX(LEFT_ALIGNMENT);
+        tarjeta.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, tarjeta.getPreferredSize().height));
+        return tarjeta;
+    }
+
+    /** Qué hacer al pulsar la ✕ de una tarjeta (recibe el índice). */
+    public void setAccionQuitarContexto(IntConsumer accion) {
         this.accionQuitarContexto = accion;
+    }
+
+    /** Qué hacer al pulsar «Ubicar» en una tarjeta con alerta (recibe el índice). */
+    public void setAccionUbicarContexto(IntConsumer accion) {
+        this.accionUbicarContexto = accion;
     }
 
     public void habilitarAgregarContexto(boolean habilitar, int cantidadActual) {
@@ -309,20 +387,8 @@ public class DocumentView extends JPanel {
         return btnAgregarContexto;
     }
 
-    public void habilitarGeneracion(boolean habilitar) {
-        btnGenerarFlashcards.setEnabled(habilitar);
-        btnGenerarExamen.setEnabled(habilitar);
-    }
-
     public void habilitarGeneracionSeleccion(boolean habilitar) {
         btnGenerarSeleccion.setEnabled(habilitar);
-    }
-
-    /** Pinta en azul el botón del modo activo (como en el diseño de referencia). */
-    public void resaltarModo(boolean flashcardsActivo, boolean examenActivo) {
-        boolean ninguno = !flashcardsActivo && !examenActivo;
-        btnGenerarFlashcards.setVariante(flashcardsActivo || ninguno ? Variante.PRIMARIO : Variante.SECUNDARIO);
-        btnGenerarExamen.setVariante(examenActivo ? Variante.PRIMARIO : Variante.SECUNDARIO);
     }
 
     public void mostrarMenuSeleccion() {
@@ -345,14 +411,6 @@ public class DocumentView extends JPanel {
         return btnZoomOut;
     }
 
-    public JButton getBtnGenerarFlashcards() {
-        return btnGenerarFlashcards;
-    }
-
-    public JButton getBtnGenerarExamen() {
-        return btnGenerarExamen;
-    }
-
     public JButton getBtnGenerarSeleccion() {
         return btnGenerarSeleccion;
     }
@@ -363,5 +421,13 @@ public class DocumentView extends JPanel {
 
     public JMenuItem getMniExamenSeleccion() {
         return mniExamenSeleccion;
+    }
+
+    public JMenuItem getMniMapaSeleccion() {
+        return mniMapaSeleccion;
+    }
+
+    public JMenuItem getMniInfografiaSeleccion() {
+        return mniInfografiaSeleccion;
     }
 }

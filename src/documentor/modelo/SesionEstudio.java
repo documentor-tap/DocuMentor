@@ -132,6 +132,19 @@ public class SesionEstudio {
         return documento;
     }
 
+    /**
+     * Reemplaza el texto del documento conservando el material ya generado (edición en Fuentes).
+     * Si el cuaderno no tenía documento, se crea uno de notas.
+     */
+    public void actualizarTextoDocumento(String texto) {
+        String nuevoTexto = texto == null ? "" : texto;
+        if (documento == null) {
+            documento = new Documento("Notas del cuaderno", nuevoTexto, null);
+        } else {
+            documento = new Documento(documento.getNombreArchivo(), nuevoTexto, documento.getArchivoOrigen());
+        }
+    }
+
     public boolean tieneDocumento() {
         return documento != null && documento.tieneContenido();
     }
@@ -377,16 +390,9 @@ public class SesionEstudio {
         return infografia;
     }
 
-    /**
-     * Cambia de herramienta sin regenerar (pestañas de la vista). Si la herramienta no tiene
-     * material todavía, el modo queda en esa herramienta para mostrar su estado vacío.
-     */
+    /** Cambia de herramienta sin regenerar (pestañas de la vista); el Controlador decide el modo. */
     public void cambiarModo(Modo nuevo) {
-        if (nuevo == Modo.EXAMEN && !listaPreguntas.isEmpty() && esUltimaPregunta()
-                && getPreguntaActual() != null && getPreguntaActual().isConfirmada() && modo == Modo.RESULTADO) {
-            return;   // ya está en el resultado del examen
-        }
-        modo = nuevo;
+        modo = nuevo == null ? Modo.VACIO : nuevo;
     }
 
     // ------------------------------------------------------------------ Exportación
