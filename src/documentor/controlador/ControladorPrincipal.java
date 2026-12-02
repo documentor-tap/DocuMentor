@@ -1,6 +1,7 @@
 package documentor.controlador;
 
 import documentor.modelo.ArchivoContexto;
+import documentor.modelo.CuadernoEstudio;
 import documentor.modelo.Documento;
 import documentor.modelo.ExportadorMaterial;
 import documentor.modelo.Flashcard;
@@ -8,8 +9,11 @@ import documentor.modelo.GeneradorMaterial;
 import documentor.modelo.LectorDocumentos;
 import documentor.modelo.LimitesGeneracion;
 import documentor.modelo.PreguntaExamen;
+import documentor.modelo.ReferenciaContexto;
 import documentor.modelo.SesionEstudio;
 import documentor.modelo.TipoMaterial;
+import documentor.modelo.persistencia.AlmacenLocalJson;
+import documentor.modelo.persistencia.ResumenCuaderno;
 import documentor.modelo.ia.ClienteOpenRouter;
 import documentor.modelo.ia.ConfiguracionIA;
 import documentor.modelo.ia.ExcepcionIA;
@@ -28,6 +32,8 @@ import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -38,6 +44,7 @@ import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JComponent;
+import javax.swing.JFrame;
 import javax.swing.JRadioButton;
 import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
@@ -55,6 +62,7 @@ public class ControladorPrincipal {
     private static final int PASO_ZOOM = 2;
     private static final long PAUSA_POR_PASO_MS = 450;
     private static final String URL_CLAVES = "https://openrouter.ai/keys";
+    private static final String TITULO_CUADERNO_NUEVO = "Cuaderno sin título";
     private static final String[] PASOS_GENERACION = {
         "Analizando la estructura del texto...",
         "Identificando conceptos clave...",
@@ -78,14 +86,20 @@ public class ControladorPrincipal {
     private GeneradorMaterial generador;
     private SwingWorker<?, ?> tareaActual;
 
+    // Sprint 5: persistencia local de cuadernos
+    private final AlmacenLocalJson almacen;
+    private final GuardadoAutomatico guardado;
+
     public ControladorPrincipal(VentanaPrincipal vista, SesionEstudio sesion, ConfiguracionIA configuracion,
-                                LectorDocumentos lector, ExportadorMaterial exportador) {
+                                LectorDocumentos lector, ExportadorMaterial exportador, AlmacenLocalJson almacen) {
         this.vista = vista;
         this.sesion = sesion;
         this.configuracion = configuracion;
         this.generador = FabricaGeneradores.crear(configuracion);
         this.lector = lector;
         this.exportador = exportador;
+        this.almacen = almacen;
+        this.guardado = new GuardadoAutomatico(almacen, this::alGuardarCuaderno, this::alFallarGuardado);
         this.headerView = vista.getHeaderView();
         this.documentView = vista.getDocumentView();
         this.interactiveView = vista.getInteractiveView();
@@ -97,10 +111,13 @@ public class ControladorPrincipal {
     public void iniciar() {
         registrarEventos();
         registrarAtajosTeclado();
+        registrarCierre();
         documentView.actualizarZoom(documentView.getTamanoFuente(), true, true);
+        sesion.abrirCuaderno(CuadernoEstudio.crearNuevo(TITULO_CUADERNO_NUEVO), null, null);
         actualizarEstadoIA();
         mostrarVistaSegunModo();
         vista.setVisible(true);
+        abrirCuadernoMasReciente();
         if (!configuracion.getModelosDescartados().isEmpty()) {
             vista.mostrarAdvertencia("Modelos ignorados",
                     "Estos modelos no son gratuitos y se ignoraron:\n"
@@ -234,8 +251,10 @@ public class ControladorPrincipal {
                 tareaActual = null;
                 try {
                     Documento documento = get();
-                    sesion.cargarDocumento(documento);
+                    cargarDocumentoEnCuaderno(documento);
                     documentView.mostrarDocumento(documento.getNombreArchivo(), documento.getContenido());
+                    refrescarContextos();
+                    registrarCambio();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ex) {
@@ -245,6 +264,129 @@ public class ControladorPrincipal {
             }
         };
         iniciarTarea(tarea);
+    }
+
+    /**
+     * Un documento nuevo va al cuaderno activo si este todavía no tiene documento ni material
+     * (p. ej. recién creado o solo con PDF de contexto); si no, se crea un cuaderno nuevo.
+     */
+    private void cargarDocumentoEnCuaderno(Documento documento) {
+        CuadernoEstudio actual = sesion.getCuaderno();
+        boolean reutilizar = actual != null && actual.getNombreDocumento() == null
+                && sesion.getTotalFlashcards() == 0 && sesion.getTotalPreguntas() == 0;
+        if (!reutilizar) {
+            sesion.abrirCuaderno(CuadernoEstudio.crearNuevo(documento.getNombreBase()), null, null);
+        } else if (TITULO_CUADERNO_NUEVO.equals(actual.getTitulo())) {
+            actual.setTitulo(documento.getNombreBase());
+        }
+        sesion.cargarDocumento(documento);
+    }
+
+    // ================================================================== Cuadernos (Sprint 5)
+
+    /** Copia el estado de la sesión al cuaderno y programa su guardado en segundo plano. */
+    private void registrarCambio() {
+        sesion.volcarEnCuaderno();
+        guardado.programar(sesion.getCuaderno());
+    }
+
+    /** Se llama en el EDT cuando el autoguardado terminó. */
+    private void alGuardarCuaderno(CuadernoEstudio guardadoEnDisco) {
+        // El paso de la nube (DM-86) y el panel de cuadernos (DM-88) se enganchan aquí.
+    }
+
+    private void alFallarGuardado(String mensaje) {
+        vista.mostrarAdvertencia("No se guardó el cuaderno", mensaje);
+    }
+
+    /** Al iniciar, abre el último cuaderno usado (si el usuario no empezó ya otro). */
+    private void abrirCuadernoMasReciente() {
+        new SwingWorker<CuadernoEstudio, Void>() {
+            @Override
+            protected CuadernoEstudio doInBackground() throws IOException {
+                List<ResumenCuaderno> lista = almacen.listar();
+                return lista.isEmpty() ? null : almacen.cargar(lista.get(0).getId());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    CuadernoEstudio reciente = get();
+                    CuadernoEstudio actual = sesion.getCuaderno();
+                    if (reciente != null && !estaGenerando() && (actual == null || actual.estaVacio())) {
+                        abrirCuaderno(reciente);
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    vista.mostrarAdvertencia("No se pudo abrir el último cuaderno", mensajeDe(ex));
+                }
+            }
+        }.execute();
+    }
+
+    /**
+     * Abre un cuaderno: vuelve a preparar sus PDF de contexto en segundo plano (extraer texto
+     * puede tardar) y marca como faltantes los que ya no están en su ruta original.
+     */
+    private void abrirCuaderno(CuadernoEstudio cuaderno) {
+        interactiveView.mostrarCarga("Abriendo cuaderno...", cuaderno.getTitulo());
+        SwingWorker<Object[], Void> tarea = new SwingWorker<Object[], Void>() {
+            @Override
+            protected Object[] doInBackground() {
+                List<ArchivoContexto> disponibles = new ArrayList<>();
+                List<ReferenciaContexto> faltantes = new ArrayList<>();
+                for (ReferenciaContexto referencia : cuaderno.getContextos()) {
+                    if (referencia.revisarEstado() == ReferenciaContexto.Estado.NO_ENCONTRADO) {
+                        faltantes.add(referencia);
+                        continue;
+                    }
+                    try {
+                        disponibles.add(ArchivoContexto.crear(referencia.getArchivo(), lector));
+                    } catch (IOException e) {
+                        faltantes.add(referencia);
+                    }
+                }
+                return new Object[]{disponibles, faltantes};
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void done() {
+                tareaActual = null;
+                try {
+                    Object[] r = get();
+                    sesion.abrirCuaderno(cuaderno, (List<ArchivoContexto>) r[0], (List<ReferenciaContexto>) r[1]);
+                    Documento documento = sesion.getDocumento();
+                    if (documento != null) {
+                        documentView.mostrarDocumento(documento.getNombreArchivo(), documento.getContenido());
+                    } else {
+                        documentView.mostrarSinDocumento();
+                    }
+                    refrescarContextos();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    vista.mostrarError("No se pudo abrir el cuaderno", mensajeDe(ex));
+                }
+                mostrarVistaSegunModo();
+            }
+        };
+        iniciarTarea(tarea);
+    }
+
+    /** Al cerrar la ventana se guarda el cuaderno activo antes de salir. */
+    private void registrarCierre() {
+        vista.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        vista.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                sesion.volcarEnCuaderno();
+                guardado.guardarAhora(sesion.getCuaderno());
+                vista.dispose();
+                System.exit(0);
+            }
+        });
     }
 
     // ================================================================== PDF de contexto (HU-18)
@@ -296,6 +438,7 @@ public class ControladorPrincipal {
                     errores.add(mensajeDe(ex));
                 }
                 refrescarContextos();
+                registrarCambio();
                 if (!errores.isEmpty()) {
                     vista.mostrarAdvertencia("Algunos PDF no se agregaron", String.join("\n", errores));
                 }
@@ -313,16 +456,27 @@ public class ControladorPrincipal {
         if (estaGenerando()) {
             return;
         }
-        sesion.quitarContexto(indice);
+        int disponibles = sesion.getContextos().size();
+        if (indice < disponibles) {
+            sesion.quitarContexto(indice);
+        } else {
+            sesion.quitarContextoFaltante(indice - disponibles);
+        }
         refrescarContextos();
+        registrarCambio();
     }
 
+    /** Lista los PDF disponibles y, al final, los que ya no se encuentran en su ruta original. */
     private void refrescarContextos() {
         List<String> nombres = new ArrayList<>();
         List<String> descripciones = new ArrayList<>();
         for (ArchivoContexto c : sesion.getContextos()) {
             nombres.add(c.getNombre());
             descripciones.add(c.getDescripcion());
+        }
+        for (ReferenciaContexto faltante : sesion.getContextosFaltantes()) {
+            nombres.add(faltante.getNombre());
+            descripciones.add("No se encuentra en " + faltante.getRuta());
         }
         documentView.mostrarContextos(nombres, descripciones);
         actualizarEstadoControles();
@@ -436,6 +590,7 @@ public class ControladorPrincipal {
                                         + "Prueba con un fragmento más largo o con oraciones completas.");
                     } else {
                         alTerminar.accept(resultado);
+                        registrarCambio();
                     }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
@@ -502,6 +657,7 @@ public class ControladorPrincipal {
             sesion.editarFlashcardActual(texto, actual.getRespuesta());
         }
         mostrarFlashcardActual();
+        registrarCambio();
     }
 
     private void eliminarFlashcard() {
@@ -510,6 +666,7 @@ public class ControladorPrincipal {
         }
         if (vista.confirmar("¿Eliminar esta flashcard? Esta acción no se puede deshacer.", "Eliminar flashcard")) {
             sesion.eliminarFlashcardActual();
+            registrarCambio();
         }
         mostrarVistaSegunModo();
     }
@@ -539,10 +696,17 @@ public class ControladorPrincipal {
         }
         sesion.responderPreguntaActual(seleccion);
         mostrarPreguntaActual();
+        registrarCambio();
     }
 
+    /** Al pasar la última pregunta se registra el intento en el historial del cuaderno. */
     private void siguientePregunta() {
         sesion.avanzarPregunta();
+        if (sesion.getModo() == SesionEstudio.Modo.RESULTADO && sesion.getCuaderno() != null
+                && sesion.getTotalPreguntas() > 0) {
+            sesion.getCuaderno().registrarIntento(sesion.contarAciertos(), sesion.getTotalPreguntas());
+            registrarCambio();
+        }
         mostrarVistaSegunModo();
     }
 
@@ -568,6 +732,7 @@ public class ControladorPrincipal {
             // El Modelo valida (enunciado y opciones no vacíos); si falla, se avisa y se sigue editando
             sesion.editarPreguntaActual(examenView.getEnunciadoEditado(), examenView.getOpcionesEditadas(), correcta);
             mostrarPreguntaActual();
+            registrarCambio();
         } catch (IllegalArgumentException ex) {
             vista.mostrarAdvertencia("Datos incompletos", ex.getMessage());
         }
@@ -579,12 +744,14 @@ public class ControladorPrincipal {
         }
         if (vista.confirmar("¿Eliminar esta pregunta del examen?", "Eliminar pregunta")) {
             sesion.eliminarPreguntaActual();
+            registrarCambio();
         }
         mostrarVistaSegunModo();
     }
 
     private void repetirExamen() {
         sesion.reiniciarExamen();
+        registrarCambio();
         mostrarVistaSegunModo();
     }
 

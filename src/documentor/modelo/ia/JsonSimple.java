@@ -52,6 +52,100 @@ public final class JsonSimple {
         return sb.append('"').toString();
     }
 
+    // ------------------------------------------------------------------ Escritura
+
+    /**
+     * Convierte un árbol de {@code Map}, {@code List}, {@code String}, {@code Number},
+     * {@code Boolean} y {@code null} en texto JSON. Es la operación inversa de {@link #parsear}.
+     * @param legible {@code true} para sangrar con dos espacios (archivos locales);
+     *                {@code false} para una sola línea (peticiones HTTP).
+     * @throws IllegalArgumentException si encuentra un tipo no soportado o un número no finito
+     */
+    public static String serializar(Object valor, boolean legible) {
+        StringBuilder sb = new StringBuilder(256);
+        escribirValor(sb, valor, legible, 0);
+        return sb.toString();
+    }
+
+    private static void escribirValor(StringBuilder sb, Object valor, boolean legible, int nivel) {
+        if (valor == null) {
+            sb.append("null");
+        } else if (valor instanceof String) {
+            sb.append(cadena((String) valor));
+        } else if (valor instanceof Boolean) {
+            sb.append(valor.toString());
+        } else if (valor instanceof Number) {
+            sb.append(numero((Number) valor));
+        } else if (valor instanceof Map) {
+            escribirObjeto(sb, (Map<?, ?>) valor, legible, nivel);
+        } else if (valor instanceof List) {
+            escribirArreglo(sb, (List<?>) valor, legible, nivel);
+        } else {
+            throw new IllegalArgumentException("Tipo no serializable a JSON: " + valor.getClass().getName());
+        }
+    }
+
+    private static void escribirObjeto(StringBuilder sb, Map<?, ?> objeto, boolean legible, int nivel) {
+        if (objeto.isEmpty()) {
+            sb.append("{}");
+            return;
+        }
+        sb.append('{');
+        boolean primero = true;
+        for (Map.Entry<?, ?> entrada : objeto.entrySet()) {
+            if (!primero) {
+                sb.append(',');
+            }
+            primero = false;
+            saltoDeLinea(sb, legible, nivel + 1);
+            sb.append(cadena(String.valueOf(entrada.getKey()))).append(legible ? ": " : ":");
+            escribirValor(sb, entrada.getValue(), legible, nivel + 1);
+        }
+        saltoDeLinea(sb, legible, nivel);
+        sb.append('}');
+    }
+
+    private static void escribirArreglo(StringBuilder sb, List<?> arreglo, boolean legible, int nivel) {
+        if (arreglo.isEmpty()) {
+            sb.append("[]");
+            return;
+        }
+        sb.append('[');
+        for (int i = 0; i < arreglo.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            saltoDeLinea(sb, legible, nivel + 1);
+            escribirValor(sb, arreglo.get(i), legible, nivel + 1);
+        }
+        saltoDeLinea(sb, legible, nivel);
+        sb.append(']');
+    }
+
+    private static void saltoDeLinea(StringBuilder sb, boolean legible, int nivel) {
+        if (legible) {
+            sb.append('\n');
+            for (int i = 0; i < nivel; i++) {
+                sb.append("  ");
+            }
+        }
+    }
+
+    /** Escribe enteros sin ".0" (los Double que parsea esta clase vuelven a su forma original). */
+    private static String numero(Number numero) {
+        double valor = numero.doubleValue();
+        if (Double.isNaN(valor) || Double.isInfinite(valor)) {
+            throw new IllegalArgumentException("JSON no admite NaN ni infinito.");
+        }
+        if (numero instanceof Integer || numero instanceof Long || numero instanceof Short || numero instanceof Byte) {
+            return numero.toString();
+        }
+        if (valor == Math.rint(valor) && Math.abs(valor) < 1e15) {
+            return Long.toString((long) valor);
+        }
+        return Double.toString(valor);
+    }
+
     // ------------------------------------------------------------------ Lectura
 
     private Object leerValor() {

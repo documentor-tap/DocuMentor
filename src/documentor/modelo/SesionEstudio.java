@@ -25,6 +25,71 @@ public class SesionEstudio {
 
     private final List<ArchivoContexto> listaContextos = new ArrayList<>();
 
+    // Sprint 5: cuaderno activo (parte persistente) y PDF de contexto que ya no están en disco
+    private CuadernoEstudio cuaderno;
+    private final List<ReferenciaContexto> listaContextosFaltantes = new ArrayList<>();
+
+    // ------------------------------------------------------------------ Cuaderno (Sprint 5)
+
+    /** Cuaderno al que se guarda lo que ocurre en la sesión, o {@code null} si aún no hay uno. */
+    public CuadernoEstudio getCuaderno() {
+        return cuaderno;
+    }
+
+    /**
+     * Abre un cuaderno: carga su documento, su material y sus PDF de contexto.
+     * @param disponibles PDF de contexto que se pudieron volver a abrir
+     * @param faltantes   referencias cuyo archivo ya no está (o cambió) en disco
+     */
+    public void abrirCuaderno(CuadernoEstudio nuevo, List<ArchivoContexto> disponibles,
+                              List<ReferenciaContexto> faltantes) {
+        if (nuevo == null) {
+            throw new IllegalArgumentException("El cuaderno no puede ser nulo.");
+        }
+        this.cuaderno = nuevo;
+        this.documento = nuevo.getDocumento();
+        listaFlashcards.clear();
+        listaFlashcards.addAll(nuevo.getFlashcards());
+        listaPreguntas.clear();
+        listaPreguntas.addAll(nuevo.getPreguntas());
+        listaContextos.clear();
+        if (disponibles != null) {
+            listaContextos.addAll(disponibles);
+        }
+        listaContextosFaltantes.clear();
+        if (faltantes != null) {
+            listaContextosFaltantes.addAll(faltantes);
+        }
+        indiceFlashcard = 0;
+        indicePregunta = 0;
+        respuestaVisible = false;
+        modo = !listaFlashcards.isEmpty() ? Modo.FLASHCARDS : !listaPreguntas.isEmpty() ? Modo.EXAMEN : Modo.VACIO;
+    }
+
+    /** Copia al cuaderno el estado actual de la sesión (antes de guardarlo). */
+    public void volcarEnCuaderno() {
+        if (cuaderno == null) {
+            return;
+        }
+        cuaderno.setDocumento(documento);
+        cuaderno.reemplazarFlashcards(listaFlashcards);
+        cuaderno.reemplazarPreguntas(listaPreguntas);
+        cuaderno.reemplazarContextos(listaContextos);
+        for (ReferenciaContexto faltante : listaContextosFaltantes) {
+            cuaderno.agregarContexto(faltante);
+        }
+    }
+
+    public List<ReferenciaContexto> getContextosFaltantes() {
+        return Collections.unmodifiableList(listaContextosFaltantes);
+    }
+
+    public void quitarContextoFaltante(int indice) {
+        if (indice >= 0 && indice < listaContextosFaltantes.size()) {
+            listaContextosFaltantes.remove(indice);
+        }
+    }
+
     // ------------------------------------------------------------------ Documento
 
     /** Carga un nuevo documento y descarta el material del documento anterior. */

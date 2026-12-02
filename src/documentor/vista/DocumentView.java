@@ -221,6 +221,13 @@ public class DocumentView extends JPanel {
         txtContenidoPDF.setCaretPosition(0);
     }
 
+    /** Vacía el visor (cuaderno sin documento principal). */
+    public void mostrarSinDocumento() {
+        lblNombreArchivo.setText(TEXTO_SIN_DOCUMENTO);
+        lblNombreArchivo.setToolTipText(null);
+        txtContenidoPDF.setText("");
+    }
+
     public String getTextoCompleto() {
         return txtContenidoPDF.getText();
     }
