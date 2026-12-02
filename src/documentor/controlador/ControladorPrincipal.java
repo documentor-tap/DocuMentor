@@ -31,7 +31,9 @@ import documentor.vista.ExamenView;
 import documentor.vista.FlashcardView;
 import documentor.vista.GestorTema;
 import documentor.vista.HeaderView;
+import documentor.vista.InfografiaView;
 import documentor.vista.InteractiveView;
+import documentor.vista.MapaMentalView;
 import documentor.vista.PanelCuadernos;
 import documentor.vista.PanelConfiguracion;
 import documentor.vista.PanelConfiguracion.TipoMensaje;
@@ -104,6 +106,8 @@ public class ControladorPrincipal {
     private TipoMaterial herramientaActiva = TipoMaterial.FLASHCARDS;
     private boolean examenEnResultado;
     private final Set<String> rutasModificadas = new HashSet<>();
+    private MapaMental mapaMostrado;        // evita redibujar (y perder el zoom) al volver a la pestaña
+    private Infografia infografiaMostrada;
     private SwingWorker<?, ?> tareaActual;
 
     // Sprint 5: persistencia local de cuadernos y preferencias
@@ -249,6 +253,9 @@ public class ControladorPrincipal {
         interactiveView.getBtnReducirTexto().addActionListener(e -> cambiarEscala(-PASO_ESCALA));
         interactiveView.getBtnAmpliarTexto().addActionListener(e -> cambiarEscala(PASO_ESCALA));
         interactiveView.getBtnDensidad().addActionListener(e -> alternarDensidad());
+        interactiveView.getMapaMentalView().getBtnExportarPng().addActionListener(e -> exportarMapaMental());
+        interactiveView.getInfografiaView().getBtnExportarPng().addActionListener(e -> exportarInfografia(false));
+        interactiveView.getInfografiaView().getBtnExportarHtml().addActionListener(e -> exportarInfografia(true));
 
         // Fuentes (DM-90)
         documentView.getBtnEditarTexto().addActionListener(e -> alternarEdicionTexto());
@@ -867,47 +874,116 @@ public class ControladorPrincipal {
         mostrarVistaSegunModo();
     }
 
-    /** Esquema de texto del mapa mental (las vistas gráficas llegan con DM-91). */
-    private static String esquemaMapa(MapaMental mapa) {
-        StringBuilder sb = new StringBuilder();
-        for (MapaMental.Rama rama : mapa.getRamas()) {
-            sb.append("● ").append(rama.getTitulo()).append('\n');
-            for (MapaMental.Subrama sub : rama.getSubramas()) {
-                sb.append("      – ").append(sub.getTitulo());
-                if (!sub.getDetalle().isEmpty()) {
-                    sb.append(": ").append(sub.getDetalle());
-                }
-                sb.append('\n');
-            }
-            sb.append('\n');
+    // ================================================================== Mapa mental e infografía (DM-91 / DM-94 / DM-95)
+
+    /** Pasa el mapa del Modelo a la vista (solo si cambió, para conservar zoom y colapsos). */
+    private void mostrarMapaMental(MapaMental mapa) {
+        if (mapa == mapaMostrado) {
+            return;
         }
-        return sb.toString().trim();
+        List<MapaMentalView.Rama> ramas = new ArrayList<>();
+        for (MapaMental.Rama rama : mapa.getRamas()) {
+            List<MapaMentalView.Hoja> hojas = new ArrayList<>();
+            for (MapaMental.Subrama sub : rama.getSubramas()) {
+                hojas.add(new MapaMentalView.Hoja(sub.getTitulo(), sub.getDetalle()));
+            }
+            ramas.add(new MapaMentalView.Rama(rama.getTitulo(), hojas));
+        }
+        interactiveView.getMapaMentalView().mostrar(mapa.getTitulo(), ramas);
+        mapaMostrado = mapa;
     }
 
-    /** Esquema de texto de la infografía (la vista gráfica llega con DM-94). */
-    private static String esquemaInfografia(Infografia info) {
-        StringBuilder sb = new StringBuilder();
-        if (!info.getSubtitulo().isEmpty()) {
-            sb.append(info.getSubtitulo()).append("\n\n");
+    private void mostrarInfografia(Infografia info) {
+        if (info == infografiaMostrada) {
+            return;
         }
-        if (!info.getDatosClave().isEmpty()) {
-            sb.append("DATOS CLAVE\n");
-            for (Infografia.DatoClave dato : info.getDatosClave()) {
-                sb.append("   ").append(dato.getValor()).append("  —  ").append(dato.getEtiqueta()).append('\n');
-            }
-            sb.append('\n');
+        List<InfografiaView.Dato> datos = new ArrayList<>();
+        for (Infografia.DatoClave dato : info.getDatosClave()) {
+            datos.add(new InfografiaView.Dato(dato.getValor(), dato.getEtiqueta()));
         }
+        List<InfografiaView.Bloque> bloques = new ArrayList<>();
         for (Infografia.Seccion seccion : info.getSecciones()) {
-            sb.append(seccion.getTitulo().toUpperCase(java.util.Locale.ROOT)).append('\n');
-            for (String punto : seccion.getPuntos()) {
-                sb.append("   • ").append(punto).append('\n');
+            bloques.add(new InfografiaView.Bloque(seccion.getTitulo(), seccion.getPuntos()));
+        }
+        interactiveView.getInfografiaView().mostrar(info.getTitulo(), info.getSubtitulo(), datos, bloques,
+                info.getConclusion());
+        infografiaMostrada = info;
+    }
+
+    private String nombreBaseExportacion() {
+        Documento documento = sesion.getDocumento();
+        CuadernoEstudio cuaderno = sesion.getCuaderno();
+        String base = documento != null ? documento.getNombreBase() : cuaderno != null ? cuaderno.getTitulo() : "documentor";
+        return base.replaceAll("[\\\\/:*?\"<>|]+", "_");
+    }
+
+    /** Exporta el mapa mental completo a PNG (imagen al doble de resolución). */
+    private void exportarMapaMental() {
+        if (sesion.getMapaMental() == null || estaGenerando()) {
+            return;
+        }
+        File destino = vista.seleccionarDestinoVisual(nombreBaseExportacion() + "_mapa_mental", false, false);
+        if (destino != null) {
+            escribirPng(interactiveView.getMapaMentalView().crearImagen(2f), destino, "El mapa mental");
+        }
+    }
+
+    /** Exporta la infografía a PNG o a HTML imprimible. */
+    private void exportarInfografia(boolean htmlPrimero) {
+        Infografia info = sesion.getInfografia();
+        if (info == null || estaGenerando()) {
+            return;
+        }
+        File destino = vista.seleccionarDestinoVisual(nombreBaseExportacion() + "_infografia", true, htmlPrimero);
+        if (destino == null) {
+            return;
+        }
+        if (destino.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+            escribirPng(interactiveView.getInfografiaView().crearImagen(2f), destino, "La infografía");
+            return;
+        }
+        final String origen = sesion.getDocumento() != null ? sesion.getDocumento().getNombreArchivo() : "";
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                exportador.exportarInfografiaHtml(info, destino, origen);
+                return null;
             }
-            sb.append('\n');
+
+            @Override
+            protected void done() {
+                informarExportacion(this, destino, "La infografía (HTML imprimible)");
+            }
+        }.execute();
+    }
+
+    /** La imagen se dibuja en el EDT; escribir el PNG (lento) va en segundo plano. */
+    private void escribirPng(java.awt.image.BufferedImage imagen, File destino, String que) {
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                if (!javax.imageio.ImageIO.write(imagen, "png", destino)) {
+                    throw new IOException("No hay un escritor de PNG disponible.");
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                informarExportacion(this, destino, que + " (" + imagen.getWidth() + " × " + imagen.getHeight() + " px)");
+            }
+        }.execute();
+    }
+
+    private void informarExportacion(SwingWorker<Void, Void> tarea, File destino, String que) {
+        try {
+            tarea.get();
+            vista.mostrarInformacion("Exportación completada", que + " se guardó en:\n" + destino.getAbsolutePath());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException ex) {
+            vista.mostrarError("Error al exportar", "No se pudo escribir el archivo:\n" + mensajeDe(ex));
         }
-        if (!info.getConclusion().isEmpty()) {
-            sb.append("Conclusión: ").append(info.getConclusion());
-        }
-        return sb.toString().trim();
     }
 
     // ================================================================== Escala tipográfica y densidad (DM-95)
@@ -920,6 +996,11 @@ public class ControladorPrincipal {
             return;
         }
         vista.aplicarEscala(nueva);
+        mapaMostrado = null;
+        infografiaMostrada = null;
+        if (sesion.getModo() == SesionEstudio.Modo.MAPA_MENTAL || sesion.getModo() == SesionEstudio.Modo.INFOGRAFIA) {
+            mostrarVistaSegunModo();
+        }
         preferencias.setEscalaFuente(GestorTema.getEscala());
         guardarPreferencias();
         actualizarAjustesVisuales();
@@ -929,6 +1010,8 @@ public class ControladorPrincipal {
     private void alternarDensidad() {
         GestorTema.setCompacta(!GestorTema.esCompacta());
         interactiveView.aplicarDensidad();
+        mapaMostrado = null;
+        infografiaMostrada = null;
         panelCuadernos.refrescarFilas();
         refrescarContextos();
         preferencias.setDensidad(GestorTema.esCompacta() ? PreferenciasUsuario.DENSIDAD_COMPACTA
@@ -1579,10 +1662,19 @@ public class ControladorPrincipal {
 
     private void exportarMaterial() {
         TipoMaterial tipo = sesion.getMaterialExportable();
+        if (tipo == TipoMaterial.MAPA_MENTAL) {
+            exportarMapaMental();
+            return;
+        }
+        if (tipo == TipoMaterial.INFOGRAFIA) {
+            exportarInfografia(false);
+            return;
+        }
         Documento documento = sesion.getDocumento() != null ? sesion.getDocumento()
                 : new Documento("contexto_pdf.txt", "", null);   // material generado solo con PDF de contexto
         if (tipo == null) {
-            vista.mostrarAdvertencia("Nada que exportar", "Abre la pestaña de flashcards o examen con material generado.");
+            vista.mostrarAdvertencia("Nada que exportar", "Abre una pestaña con material generado (flashcards, examen, "
+                    + "mapa mental o infografía).");
             return;
         }
         File destino = vista.seleccionarDestinoExportacion(documento.getNombreBase() + "_" + tipo.getSufijoArchivo());
@@ -1773,14 +1865,13 @@ public class ControladorPrincipal {
                 break;
             case MAPA_MENTAL:
                 herramientaActiva = TipoMaterial.MAPA_MENTAL;
-                MapaMental mapa = sesion.getMapaMental();
-                interactiveView.mostrarEsquema(InteractiveView.Herramienta.MAPA_MENTAL, mapa.getTitulo(), esquemaMapa(mapa));
+                mostrarMapaMental(sesion.getMapaMental());
+                interactiveView.mostrarMapaMental();
                 break;
             case INFOGRAFIA:
                 herramientaActiva = TipoMaterial.INFOGRAFIA;
-                Infografia info = sesion.getInfografia();
-                interactiveView.mostrarEsquema(InteractiveView.Herramienta.INFOGRAFIA, info.getTitulo(),
-                        esquemaInfografia(info));
+                mostrarInfografia(sesion.getInfografia());
+                interactiveView.mostrarInfografia();
                 break;
             case VACIO:
             default:

@@ -405,6 +405,12 @@ public class SesionEstudio {
         if ((modo == Modo.EXAMEN || modo == Modo.RESULTADO) && !listaPreguntas.isEmpty()) {
             return TipoMaterial.EXAMEN;
         }
+        if (modo == Modo.MAPA_MENTAL && mapaMental != null) {
+            return TipoMaterial.MAPA_MENTAL;
+        }
+        if (modo == Modo.INFOGRAFIA && infografia != null) {
+            return TipoMaterial.INFOGRAFIA;
+        }
         return null;
     }
 }

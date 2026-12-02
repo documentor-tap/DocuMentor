@@ -404,6 +404,41 @@ public class VentanaPrincipal extends JFrame {
         return destino;
     }
 
+    /**
+     * Destino para exportar el mapa mental (PNG) o la infografía (PNG o HTML). Garantiza la
+     * extensión según el filtro elegido y pide confirmación si el archivo ya existe.
+     */
+    public File seleccionarDestinoVisual(String nombreSugerido, boolean permitirHtml, boolean htmlPrimero) {
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle(permitirHtml ? "Exportar infografía" : "Exportar mapa mental");
+        selector.setAcceptAllFileFilterUsed(false);
+        FileNameExtensionFilter filtroPng = new FileNameExtensionFilter("Imagen PNG (*.png)", "png");
+        FileNameExtensionFilter filtroHtml = new FileNameExtensionFilter("Página HTML imprimible (*.html)", "html");
+        selector.addChoosableFileFilter(filtroPng);
+        if (permitirHtml) {
+            selector.addChoosableFileFilter(filtroHtml);
+        }
+        boolean html = permitirHtml && htmlPrimero;
+        selector.setFileFilter(html ? filtroHtml : filtroPng);
+        selector.setSelectedFile(new File(nombreSugerido + (html ? ".html" : ".png")));
+        selector.addPropertyChangeListener(JFileChooser.FILE_FILTER_CHANGED_PROPERTY, e ->
+                selector.setSelectedFile(new File(nombreSugerido + (e.getNewValue() == filtroHtml ? ".html" : ".png"))));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        File destino = selector.getSelectedFile();
+        String nombre = destino.getName().toLowerCase(Locale.ROOT);
+        if (!nombre.endsWith(".png") && !nombre.endsWith(".html") && !nombre.endsWith(".htm")) {
+            destino = new File(destino.getParentFile(), destino.getName()
+                    + (selector.getFileFilter() == filtroHtml ? ".html" : ".png"));
+        }
+        if (destino.exists() && !confirmar("El archivo «" + destino.getName() + "» ya existe. ¿Deseas reemplazarlo?",
+                "Confirmar sobrescritura")) {
+            return null;
+        }
+        return destino;
+    }
+
     // ------------------------------------------------------------------ Mensajes y diálogos
 
     /** Mini menú de cantidad. @return la cantidad elegida o {@code null} si se canceló. */
