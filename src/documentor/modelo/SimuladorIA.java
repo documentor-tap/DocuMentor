@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -125,6 +127,202 @@ public class SimuladorIA implements GeneradorMaterial {
         return analizar(texto).conceptos.size();
     }
 
+    // ------------------------------------------------------------------ Sprint 5: mapa mental e infografía
+
+    /**
+     * Mapa mental sin Internet (DM-92): el nodo central es el título del documento y las ramas
+     * agrupan los conceptos detectados por tipo (listas, definiciones, causas, cifras, términos).
+     * @throws IllegalStateException si el texto no tiene conceptos suficientes
+     */
+    @Override
+    public MapaMental generarMapaMental(String texto, List<ArchivoContexto> contextos) {
+        String fuente = ArchivoContexto.textoCombinado(texto, contextos);
+        Analisis analisis = analizar(fuente);
+        String titulo = tituloDe(fuente);
+        List<MapaMental.Rama> ramas = new ArrayList<>();
+        Map<Concepto.Tipo, List<MapaMental.Subrama>> grupos = new LinkedHashMap<>();
+        for (Concepto concepto : analisis.conceptos) {
+            if (esElTitulo(concepto, titulo)) {
+                continue;
+            }
+            if (concepto.tipo == Concepto.Tipo.LISTA) {
+                if (ramas.size() < 3) {
+                    List<MapaMental.Subrama> subramas = new ArrayList<>();
+                    for (int i = 0; i < concepto.elementos.size(); i++) {
+                        subramas.add(new MapaMental.Subrama(concepto.elementos.get(i),
+                                "Elemento " + (i + 1) + " de " + concepto.elementos.size() + "."));
+                    }
+                    ramas.add(new MapaMental.Rama(temaCorto(concepto.tema), subramas));
+                }
+                continue;
+            }
+            if (concepto.tipo == Concepto.Tipo.ORDEN) {
+                continue;
+            }
+            List<MapaMental.Subrama> grupo = grupos.get(concepto.tipo);
+            if (grupo == null) {
+                grupo = new ArrayList<>();
+                grupos.put(concepto.tipo, grupo);
+            }
+            if (grupo.size() < MapaMental.MAXIMO_SUBRAMAS - 1) {
+                grupo.add(subramaDe(concepto));
+            }
+        }
+        for (Map.Entry<Concepto.Tipo, List<MapaMental.Subrama>> grupo : grupos.entrySet()) {
+            if (ramas.size() >= 6) {
+                break;
+            }
+            ramas.add(new MapaMental.Rama(nombreGrupo(grupo.getKey()), grupo.getValue()));
+        }
+        if (ramas.isEmpty()) {
+            throw new IllegalStateException("No se encontraron conceptos suficientes para el mapa mental.\n"
+                    + "Prueba con un texto más largo o con oraciones completas.");
+        }
+        return new MapaMental(titulo, ramas);
+    }
+
+    /**
+     * Infografía sin Internet (DM-92): cifras del texto como datos clave, listas y conceptos
+     * como secciones y la primera idea del documento como conclusión.
+     * @throws IllegalStateException si el texto no tiene conceptos suficientes
+     */
+    @Override
+    public Infografia generarInfografia(String texto, List<ArchivoContexto> contextos) {
+        String fuente = ArchivoContexto.textoCombinado(texto, contextos);
+        Analisis analisis = analizar(fuente);
+        String titulo = tituloDe(fuente);
+        List<Infografia.DatoClave> datos = new ArrayList<>();
+        List<Infografia.Seccion> secciones = new ArrayList<>();
+        Map<Concepto.Tipo, List<String>> grupos = new LinkedHashMap<>();
+        for (Concepto concepto : analisis.conceptos) {
+            if (esElTitulo(concepto, titulo)) {
+                continue;
+            }
+            switch (concepto.tipo) {
+                case NUMERO:
+                    if (datos.size() < Infografia.MAXIMO_DATOS) {
+                        datos.add(new Infografia.DatoClave(concepto.respuesta, etiquetaDato(concepto)));
+                    }
+                    break;
+                case LISTA:
+                    if (secciones.size() < 3) {
+                        secciones.add(new Infografia.Seccion(temaCorto(concepto.tema), concepto.elementos));
+                    }
+                    break;
+                case DEFINICION:
+                case CAUSA:
+                case CLAVE:
+                    List<String> grupo = grupos.get(concepto.tipo);
+                    if (grupo == null) {
+                        grupo = new ArrayList<>();
+                        grupos.put(concepto.tipo, grupo);
+                    }
+                    if (grupo.size() < 4) {
+                        grupo.add(puntoDe(concepto));
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        for (Map.Entry<Concepto.Tipo, List<String>> grupo : grupos.entrySet()) {
+            if (secciones.size() < 4) {
+                secciones.add(new Infografia.Seccion(nombreGrupo(grupo.getKey()), grupo.getValue()));
+            }
+        }
+        if (secciones.isEmpty()) {
+            throw new IllegalStateException("No se encontraron conceptos suficientes para la infografía.\n"
+                    + "Prueba con un texto más largo o con oraciones completas.");
+        }
+        if (datos.size() < 2) {
+            datos.add(new Infografia.DatoClave(String.valueOf(contarPalabras(fuente)), "palabras analizadas"));
+            datos.add(new Infografia.DatoClave(String.valueOf(analisis.conceptos.size()), "conceptos detectados"));
+        }
+        return new Infografia(titulo, "Síntesis visual generada sin conexión a partir del documento",
+                datos, secciones, conclusionDe(fuente, analisis.conceptos.size()));
+    }
+
+    private static MapaMental.Subrama subramaDe(Concepto concepto) {
+        switch (concepto.tipo) {
+            case DEFINICION:
+            case CAUSA:
+                return new MapaMental.Subrama(temaCorto(concepto.tema), concepto.respuesta);
+            case NUMERO:
+                return new MapaMental.Subrama(concepto.respuesta, oracionCompleta(concepto));
+            default:
+                return new MapaMental.Subrama(mayusculaInicial(concepto.respuesta), oracionCompleta(concepto));
+        }
+    }
+
+    private static String puntoDe(Concepto concepto) {
+        if (concepto.tipo == Concepto.Tipo.DEFINICION || concepto.tipo == Concepto.Tipo.CAUSA) {
+            return temaCorto(concepto.tema) + ": " + minusculaInicial(concepto.respuesta);
+        }
+        return oracionCompleta(concepto);
+    }
+
+    /** La primera línea (título) del documento se detecta como «término» del simulador: se omite. */
+    private static boolean esElTitulo(Concepto concepto, String titulo) {
+        return concepto.tipo == Concepto.Tipo.CLAVE && quitarPuntuacionFinal(concepto.tema).equalsIgnoreCase(titulo);
+    }
+
+    private static String nombreGrupo(Concepto.Tipo tipo) {
+        switch (tipo) {
+            case DEFINICION:
+                return "Conceptos clave";
+            case CAUSA:
+                return "Causas y efectos";
+            case NUMERO:
+                return "Datos y cifras";
+            default:
+                return "Términos importantes";
+        }
+    }
+
+    /** Oración original con el hueco ya rellenado (para conceptos de completar). */
+    private static String oracionCompleta(Concepto concepto) {
+        return concepto.tema.isEmpty() ? concepto.respuesta : asegurarPunto(concepto.tema);
+    }
+
+    private static String etiquetaDato(Concepto concepto) {
+        String oracion = quitarPuntuacionFinal(concepto.tema);
+        return oracion.length() > 85 ? oracion.substring(0, 84).trim() + "…" : oracion;
+    }
+
+    private static String temaCorto(String tema) {
+        String limpio = quitarPuntuacionFinal(tema);
+        if (limpio.isEmpty()) {
+            return "Ideas principales";
+        }
+        return limpio.length() > 60 ? limpio.substring(0, 59).trim() + "…" : limpio;
+    }
+
+    /** Primera línea corta del texto (suele ser el título) o un título genérico. */
+    private static String tituloDe(String texto) {
+        for (String linea : texto.replace('\r', '\n').split("\n")) {
+            String limpia = linea.trim();
+            if (limpia.isEmpty()) {
+                continue;
+            }
+            if (limpia.length() <= 70 && contarPalabras(limpia) <= 10 && !limpia.endsWith(":")) {
+                return quitarPuntuacionFinal(limpia);
+            }
+            break;
+        }
+        return "Ideas principales del documento";
+    }
+
+    private static String conclusionDe(String texto, int conceptos) {
+        for (String fragmento : PATRON_DIVISOR_ORACIONES.split(texto)) {
+            String oracion = fragmento.trim();
+            if (oracion.length() >= LONGITUD_MINIMA_ORACION && oracion.length() <= 240 && contarPalabras(oracion) >= 6
+                    && !oracion.endsWith(":") && !PATRON_ELEMENTO_LISTA.matcher(oracion).matches()) {
+                return asegurarPunto(oracion);
+            }
+        }
+        return "El documento desarrolla " + conceptos + " conceptos principales que conviene repasar.";
+    }
+
     private static <T> List<T> primeros(List<T> lista, int cantidad) {
         return lista.subList(0, Math.max(0, Math.min(cantidad, lista.size())));
     }
@@ -232,7 +430,9 @@ public class SimuladorIA implements GeneradorMaterial {
             }
             respuesta.append(k + 1).append(". ").append(elementos.get(k)).append('.');
         }
-        principales.add(new Concepto(Concepto.Tipo.LISTA, pregunta, respuesta.toString(), elementos));
+        String temaLista = m.matches() ? m.group(1).trim() : introSinDosPuntos;
+        principales.add(new Concepto(Concepto.Tipo.LISTA, pregunta, respuesta.toString(), elementos,
+                mayusculaInicial(temaLista)));
 
         for (int k = 0; k < elementos.size(); k++) {
             String preguntaOrden = "En la lista «" + introSinDosPuntos + "», ¿qué elemento ocupa la posición "
@@ -271,7 +471,7 @@ public class SimuladorIA implements GeneradorMaterial {
             if (contarPalabras(sujeto) <= 14 && razon.length() > 5) {
                 conceptos.add(new Concepto(Concepto.Tipo.CAUSA,
                         "¿Por qué " + minusculaInicial(sujeto) + "?",
-                        "Porque " + asegurarPunto(razon), null));
+                        "Porque " + asegurarPunto(razon), null, mayusculaInicial(sujeto)));
                 generada = true;
             }
         }
@@ -305,7 +505,7 @@ public class SimuladorIA implements GeneradorMaterial {
                             pregunta = "¿Qué es " + sujetoMin + "?";
                     }
                     conceptos.add(new Concepto(Concepto.Tipo.DEFINICION, pregunta,
-                            asegurarPunto(mayusculaInicial(predicado)), null));
+                            asegurarPunto(mayusculaInicial(predicado)), null, mayusculaInicial(sujeto)));
                     generada = true;
                 }
             }
@@ -316,7 +516,7 @@ public class SimuladorIA implements GeneradorMaterial {
         if (numero.find()) {
             String valor = numero.group(1) + (numero.group(2) != null ? "%" : "");
             String huecos = oracion.substring(0, numero.start()) + "____" + oracion.substring(numero.end());
-            conceptos.add(new Concepto(Concepto.Tipo.NUMERO, "Completa: " + huecos, valor, null));
+            conceptos.add(new Concepto(Concepto.Tipo.NUMERO, "Completa: " + huecos, valor, null, oracion));
             generada = true;
         }
 
@@ -333,7 +533,7 @@ public class SimuladorIA implements GeneradorMaterial {
             }
             if (clave != null) {
                 String huecos = oracion.replaceFirst("(?<!\\p{L})" + Pattern.quote(clave) + "(?!\\p{L})", "____");
-                conceptos.add(new Concepto(Concepto.Tipo.CLAVE, "Completa: " + huecos, clave, null));
+                conceptos.add(new Concepto(Concepto.Tipo.CLAVE, "Completa: " + huecos, clave, null, oracion));
             }
         }
     }
@@ -496,12 +696,19 @@ public class SimuladorIA implements GeneradorMaterial {
         final String pregunta;
         final String respuesta;
         final List<String> elementos;
+        /** Sujeto de la definición/causa, encabezado de la lista u oración original (Sprint 5). */
+        final String tema;
 
         Concepto(Tipo tipo, String pregunta, String respuesta, List<String> elementos) {
+            this(tipo, pregunta, respuesta, elementos, null);
+        }
+
+        Concepto(Tipo tipo, String pregunta, String respuesta, List<String> elementos, String tema) {
             this.tipo = tipo;
             this.pregunta = pregunta;
             this.respuesta = respuesta;
             this.elementos = elementos == null ? Collections.<String>emptyList() : elementos;
+            this.tema = tema == null ? "" : tema.trim();
         }
     }
 }
