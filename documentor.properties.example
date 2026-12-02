@@ -20,3 +20,16 @@ openrouter.timeout_segundos=90
 
 # Máximo de caracteres del documento que se envían a la IA
 openrouter.max_caracteres=15000
+
+# ================================================================
+#  Sprint 5 (v1.2): respaldo opcional en Supabase (DM-86)
+#  Si se dejan vacias, DocuMentor funciona 100 % local sin errores.
+#  Crea las tablas con docs/sprint5/supabase_esquema.sql y copia aqui
+#  Project URL y anon public key (Dashboard > Project Settings > API).
+# ================================================================
+supabase.url=
+supabase.anon.key=
+
+# Identificador anonimo de este equipo. Se genera solo la primera vez
+# que se configura Supabase; no lo copies a otra computadora.
+usuario.device.id=

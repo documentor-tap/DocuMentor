@@ -8,11 +8,17 @@ import documentor.modelo.Flashcard;
 import documentor.modelo.GeneradorMaterial;
 import documentor.modelo.LectorDocumentos;
 import documentor.modelo.LimitesGeneracion;
+import documentor.modelo.PreferenciasUsuario;
 import documentor.modelo.PreguntaExamen;
 import documentor.modelo.ReferenciaContexto;
 import documentor.modelo.SesionEstudio;
 import documentor.modelo.TipoMaterial;
+import documentor.modelo.nube.ClienteSupabase;
+import documentor.modelo.nube.ConfiguracionNube;
+import documentor.modelo.nube.EstadoSincronizacion;
+import documentor.modelo.nube.SincronizadorNube;
 import documentor.modelo.persistencia.AlmacenLocalJson;
+import documentor.modelo.persistencia.AlmacenPreferencias;
 import documentor.modelo.persistencia.ResumenCuaderno;
 import documentor.modelo.ia.ClienteOpenRouter;
 import documentor.modelo.ia.ConfiguracionIA;
@@ -48,6 +54,7 @@ import javax.swing.JFrame;
 import javax.swing.JRadioButton;
 import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
+import javax.swing.Timer;
 
 /**
  * Controlador: registra los listeners de la Vista, traduce las acciones del
@@ -86,20 +93,43 @@ public class ControladorPrincipal {
     private GeneradorMaterial generador;
     private SwingWorker<?, ?> tareaActual;
 
-    // Sprint 5: persistencia local de cuadernos
+    // Sprint 5: persistencia local de cuadernos y preferencias
+    private final File carpetaDatos;
     private final AlmacenLocalJson almacen;
     private final GuardadoAutomatico guardado;
+    private final AlmacenPreferencias almacenPreferencias;
+    private final PreferenciasUsuario preferencias;
 
+    // Sprint 5 (DM-86): respaldo silencioso en Supabase
+    private static final int PAUSA_NUBE_MS = 4000;
+    private static final int REINTENTO_NUBE_MS = 5 * 60 * 1000;
+    private SincronizadorNube sincronizador;
+    private SwingWorker<SincronizadorNube.Resultado, Void> tareaNube;
+    private boolean nubePendiente;
+    private final Timer temporizadorNube;
+    private final Timer temporizadorReintentoNube;
+
+    /**
+     * @param carpetaDatos carpeta de datos del usuario ({@code ~/.documentor}): cuadernos,
+     *                     preferencias y estado de la sincronización
+     */
     public ControladorPrincipal(VentanaPrincipal vista, SesionEstudio sesion, ConfiguracionIA configuracion,
-                                LectorDocumentos lector, ExportadorMaterial exportador, AlmacenLocalJson almacen) {
+                                LectorDocumentos lector, ExportadorMaterial exportador, File carpetaDatos) {
         this.vista = vista;
         this.sesion = sesion;
         this.configuracion = configuracion;
         this.generador = FabricaGeneradores.crear(configuracion);
         this.lector = lector;
         this.exportador = exportador;
-        this.almacen = almacen;
+        this.carpetaDatos = carpetaDatos;
+        this.almacen = new AlmacenLocalJson(new File(carpetaDatos, "cuadernos"));
         this.guardado = new GuardadoAutomatico(almacen, this::alGuardarCuaderno, this::alFallarGuardado);
+        this.almacenPreferencias = new AlmacenPreferencias(new File(carpetaDatos, "preferencias.json"));
+        this.preferencias = almacenPreferencias.cargar();
+        this.temporizadorNube = new Timer(PAUSA_NUBE_MS, e -> sincronizarNube());
+        this.temporizadorNube.setRepeats(false);
+        this.temporizadorReintentoNube = new Timer(REINTENTO_NUBE_MS, e -> sincronizarNube());
+        crearSincronizador();
         this.headerView = vista.getHeaderView();
         this.documentView = vista.getDocumentView();
         this.interactiveView = vista.getInteractiveView();
@@ -113,11 +143,22 @@ public class ControladorPrincipal {
         registrarAtajosTeclado();
         registrarCierre();
         documentView.actualizarZoom(documentView.getTamanoFuente(), true, true);
+        if (preferencias.isTemaOscuro() != GestorTema.esOscuro()) {
+            GestorTema.alternar();
+            vista.aplicarTema();
+        }
         sesion.abrirCuaderno(CuadernoEstudio.crearNuevo(TITULO_CUADERNO_NUEVO), null, null);
         actualizarEstadoIA();
         mostrarVistaSegunModo();
         vista.setVisible(true);
         abrirCuadernoMasReciente();
+        actualizarEstadoNube(null);
+        if (sincronizador.estaActiva()) {
+            temporizadorNube.setInitialDelay(1500);
+            temporizadorNube.restart();
+            temporizadorNube.setInitialDelay(PAUSA_NUBE_MS);
+            temporizadorReintentoNube.start();
+        }
         if (!configuracion.getModelosDescartados().isEmpty()) {
             vista.mostrarAdvertencia("Modelos ignorados",
                     "Estos modelos no son gratuitos y se ignoraron:\n"
@@ -144,6 +185,7 @@ public class ControladorPrincipal {
         panelConfiguracion.getTxtApiKey().addActionListener(e -> guardarClave());   // Enter
         panelConfiguracion.getBtnVerificarClave().addActionListener(e -> verificarClave());
         panelConfiguracion.getBtnEliminarClave().addActionListener(e -> eliminarClave());
+        panelConfiguracion.getBtnSincronizarNube().addActionListener(e -> sincronizarNube());
         panelConfiguracion.getBtnObtenerClave().addActionListener(e -> {
             if (!vista.abrirEnNavegador(URL_CLAVES)) {
                 vista.mostrarInformacion("Obtener API key", "Abre esta página en tu navegador:\n" + URL_CLAVES);
@@ -292,7 +334,7 @@ public class ControladorPrincipal {
 
     /** Se llama en el EDT cuando el autoguardado terminó. */
     private void alGuardarCuaderno(CuadernoEstudio guardadoEnDisco) {
-        // El paso de la nube (DM-86) y el panel de cuadernos (DM-88) se enganchan aquí.
+        programarSincronizacion();
     }
 
     private void alFallarGuardado(String mensaje) {
@@ -387,6 +429,153 @@ public class ControladorPrincipal {
                 System.exit(0);
             }
         });
+    }
+
+    // ================================================================== Nube: Supabase (DM-86)
+
+    /** Lee las credenciales de Supabase y, si es la primera vez, guarda el device_id generado. */
+    private void crearSincronizador() {
+        ConfiguracionNube nube = ConfiguracionNube.desde(configuracion);
+        sincronizador = new SincronizadorNube(nube, new ClienteSupabase(nube),
+                new EstadoSincronizacion(new File(carpetaDatos, "sincronizacion.json")));
+        if (nube.estaConfigurada() && nube.isIdGenerado()) {
+            final ConfiguracionIA actual = configuracion;
+            new SwingWorker<File, Void>() {
+                @Override
+                protected File doInBackground() throws IOException {
+                    return ConfiguracionIA.guardarPropiedad(ControladorPrincipal.class, actual,
+                            ConfiguracionNube.PROPIEDAD_DISPOSITIVO, nube.getIdDispositivo());
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        get();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    } catch (ExecutionException ex) {
+                        // sin permisos de escritura: se sigue usando el id en memoria durante esta sesión
+                    }
+                }
+            }.execute();
+        }
+    }
+
+    /** Agrupa varios guardados seguidos en una sola sincronización. */
+    private void programarSincronizacion() {
+        if (sincronizador.estaActiva()) {
+            temporizadorNube.restart();
+        }
+    }
+
+    /** Sincroniza en segundo plano; nunca dos a la vez y nunca bloquea la interfaz. */
+    private void sincronizarNube() {
+        if (!sincronizador.estaActiva()) {
+            actualizarEstadoNube(null);
+            return;
+        }
+        if (tareaNube != null && !tareaNube.isDone()) {
+            nubePendiente = true;
+            return;
+        }
+        nubePendiente = false;
+        final SincronizadorNube motor = sincronizador;
+        final PreferenciasUsuario copia = copiarPreferencias();
+        mostrarEstadoNube(SincronizadorNube.Estado.SINCRONIZANDO, "Sincronizando con Supabase...");
+        tareaNube = new SwingWorker<SincronizadorNube.Resultado, Void>() {
+            @Override
+            protected SincronizadorNube.Resultado doInBackground() {
+                return motor.sincronizar(almacen, copia);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    alTerminarSincronizacion(get());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    mostrarEstadoNube(SincronizadorNube.Estado.ERROR, mensajeDe(ex));
+                }
+                if (nubePendiente) {
+                    programarSincronizacion();
+                }
+            }
+        };
+        tareaNube.execute();
+    }
+
+    /** Punto de extensión: el panel de cuadernos (DM-88) se refresca si se restauró algo. */
+    private void alTerminarSincronizacion(SincronizadorNube.Resultado resultado) {
+        actualizarEstadoNube(resultado);
+    }
+
+    private PreferenciasUsuario copiarPreferencias() {
+        PreferenciasUsuario copia = new PreferenciasUsuario();
+        copia.setTema(preferencias.getTema());
+        copia.setEscalaFuente(preferencias.getEscalaFuente());
+        copia.setDensidad(preferencias.getDensidad());
+        copia.setModeloPreferido(preferencias.getModeloPreferido());
+        copia.setActualizadoEn(preferencias.getActualizadoEn());
+        return copia;
+    }
+
+    /** @param resultado {@code null} para mostrar solo si la nube está activa o desactivada */
+    private void actualizarEstadoNube(SincronizadorNube.Resultado resultado) {
+        if (!sincronizador.estaActiva()) {
+            mostrarEstadoNube(SincronizadorNube.Estado.DESACTIVADA, "Modo 100 % local: agrega supabase.url y "
+                    + "supabase.anon.key en documentor.properties para respaldar tus cuadernos.");
+            return;
+        }
+        if (resultado == null) {
+            mostrarEstadoNube(SincronizadorNube.Estado.SINCRONIZANDO, "Conectado a "
+                    + sincronizador.getConfiguracion().getServidor() + ". Esperando la primera sincronización.");
+            return;
+        }
+        String hora = new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(resultado.fecha));
+        switch (resultado.estado) {
+            case AL_DIA:
+                mostrarEstadoNube(resultado.estado, "Sincronizado a las " + hora + ". " + resultado.mensaje);
+                break;
+            case SIN_CONEXION:
+                mostrarEstadoNube(resultado.estado, "Sin conexión con Supabase (" + hora
+                        + "). Tus cuadernos siguen guardados localmente; se reintentará solo.");
+                break;
+            default:
+                mostrarEstadoNube(resultado.estado, resultado.mensaje);
+        }
+    }
+
+    private void mostrarEstadoNube(SincronizadorNube.Estado estado, String texto) {
+        TipoMensaje tipo = estado == SincronizadorNube.Estado.AL_DIA ? TipoMensaje.EXITO
+                : estado == SincronizadorNube.Estado.ERROR || estado == SincronizadorNube.Estado.SIN_CONEXION
+                ? TipoMensaje.ERROR : TipoMensaje.INFORMACION;
+        panelConfiguracion.mostrarEstadoNube(texto, tipo, sincronizador.estaActiva());
+    }
+
+    /** Guarda las preferencias en segundo plano y las sube a la nube. */
+    private void guardarPreferencias() {
+        preferencias.marcarActualizado();
+        final PreferenciasUsuario copia = copiarPreferencias();
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws IOException {
+                almacenPreferencias.guardar(copia);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    programarSincronizacion();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ex) {
+                    // sin permisos de escritura: las preferencias valen solo en esta sesión
+                }
+            }
+        }.execute();
     }
 
     // ================================================================== PDF de contexto (HU-18)
@@ -906,7 +1095,9 @@ public class ControladorPrincipal {
     private void recargarConfiguracion() {
         configuracion = ConfiguracionIA.cargar(ControladorPrincipal.class);
         generador = FabricaGeneradores.crear(configuracion);
+        crearSincronizador();
         actualizarEstadoIA();
+        actualizarEstadoNube(null);
     }
 
     private void actualizarEstadoIA() {
@@ -930,6 +1121,8 @@ public class ControladorPrincipal {
     private void alternarTema() {
         GestorTema.alternar();
         vista.aplicarTema();
+        preferencias.setTema(GestorTema.esOscuro() ? PreferenciasUsuario.TEMA_OSCURO : PreferenciasUsuario.TEMA_CLARO);
+        guardarPreferencias();
     }
 
     private void cambiarZoom(int delta) {
