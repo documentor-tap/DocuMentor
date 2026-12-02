@@ -47,6 +47,24 @@ public interface GeneradorMaterial {
         return calcularMaximo(ArchivoContexto.textoCombinado(texto, contextos));
     }
 
+    // ------------------------------------------------------------------ Sprint 5: herramientas visuales
+
+    /**
+     * Genera un mapa mental (contrato de {@link MapaMental}) del texto y los PDF de contexto.
+     * @throws UnsupportedOperationException si el motor no ofrece esta herramienta
+     */
+    default MapaMental generarMapaMental(String texto, List<ArchivoContexto> contextos) {
+        throw new UnsupportedOperationException(getNombre() + " no genera mapas mentales.");
+    }
+
+    /**
+     * Genera una infografía (contrato de {@link Infografia}) del texto y los PDF de contexto.
+     * @throws UnsupportedOperationException si el motor no ofrece esta herramienta
+     */
+    default Infografia generarInfografia(String texto, List<ArchivoContexto> contextos) {
+        throw new UnsupportedOperationException(getNombre() + " no genera infografías.");
+    }
+
     /** {@code true} si el motor envía los PDF completos (sin depender de la extracción local). */
     default boolean leePdfCompletos() {
         return false;

@@ -37,23 +37,39 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 
 /**
- * Ventana principal. Ensambla las vistas modulares, el divisor redimensionable
- * documento/resultados y el menú lateral de configuración. No contiene lógica de negocio.
+ * Ventana principal (Sprint 5 · v1.2, estilo NotebookLM). Título fijo «DocuMentor v1.2»; el
+ * estado de la IA y de la nube va en {@link BarraEstadoView}. Tres columnas colapsables:
+ * <ol>
+ *   <li>{@link PanelCuadernos}: cuadernos, búsqueda y menú renombrar/eliminar;</li>
+ *   <li>{@link DocumentView} como «Fuentes»: texto y PDF de contexto;</li>
+ *   <li>{@link InteractiveView}: pestañas Flashcards, Examen, Mapa mental e Infografía.</li>
+ * </ol>
+ * No contiene lógica de negocio.
+ *
+ * <p>Tarea DM-87 · área asignada: Ricardo Ambriz Ríos (RA).</p>
+ *
+ * @author Ángel Ismael Rivera García (rediseño v1.2)
  */
 public class VentanaPrincipal extends JFrame {
 
     private static final long serialVersionUID = 1L;
-    private static final double PROPORCION_INICIAL = 0.4;
+    /** Título fijo de la ventana (v1.2): el estado ya no se muestra aquí. */
+    public static final String TITULO = "DocuMentor v1.2";
+    private static final double PROPORCION_FUENTES = 0.42;
     private static final int PASO_ANIMACION_MS = 12;
 
     private final HeaderView pnlBarraSuperior;
+    private final PanelCuadernos pnlCuadernos;
     private final DocumentView pnlIzquierdo;
     private final InteractiveView pnlDerecho;
-    private final JSplitPane pnlDivisor;
+    private final BarraEstadoView pnlBarraEstado;
+    private final JSplitPane pnlDivisorExterno;   // cuadernos | (fuentes | resultados)
+    private final JSplitPane pnlDivisor;          // fuentes | resultados
     private final PanelConfiguracion pnlConfiguracion;
     private final VeloOscuro pnlVelo;
 
-    private boolean divisorInicializado;
+    private boolean divisoresInicializados;
+    private int ultimaPosicionCuadernos = PanelCuadernos.ANCHO_PREFERIDO;
     private int ultimaPosicionDivisor = -1;
 
     private boolean configuracionAbierta;
@@ -61,7 +77,7 @@ public class VentanaPrincipal extends JFrame {
     private Timer animacionConfiguracion;
 
     public VentanaPrincipal() {
-        super("DocuMentor");
+        super(TITULO);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setIconImages(Arrays.asList(
                 new IconoVectorial(Tipo.LIBROS, 16).comoImagen(),
@@ -70,44 +86,41 @@ public class VentanaPrincipal extends JFrame {
         GestorTema.configurarTooltips();
 
         pnlBarraSuperior = new HeaderView();
+        pnlCuadernos = new PanelCuadernos();
         pnlIzquierdo = new DocumentView();
         pnlDerecho = new InteractiveView();
+        pnlBarraEstado = new BarraEstadoView();
 
-        // ---------- Divisor documento | resultados (arrastrable, doble clic = ampliar)
+        // ---------- Fuentes | resultados (arrastrable, doble clic = ampliar)
+        pnlCuadernos.setMinimumSize(new Dimension(0, 0));
         pnlIzquierdo.setMinimumSize(new Dimension(0, 0));
         pnlDerecho.setMinimumSize(new Dimension(420, 0));
-        pnlDivisor = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, pnlIzquierdo, pnlDerecho);
-        pnlDivisor.setUI(new DivisorModerno());
-        pnlDivisor.setBorder(null);
-        pnlDivisor.setDividerSize(10);
-        pnlDivisor.setContinuousLayout(true);
-        pnlDivisor.setResizeWeight(PROPORCION_INICIAL);
-        conFondo(pnlDivisor, p -> p.fondo);
-        // (el divisor de Swing no es JComponent, así que su ayuda está en el botón "Ampliar resultados")
-        java.awt.Component divisor = ((BasicSplitPaneUI) pnlDivisor.getUI()).getDivider();
-        divisor.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    alternarAmpliacionResultados();
-                }
-            }
-        });
+        pnlDivisor = crearDivisor(pnlIzquierdo, pnlDerecho, PROPORCION_FUENTES);
+        pnlDivisorExterno = crearDivisor(pnlCuadernos, pnlDivisor, 0);
+        alDobleClicEnDivisor(pnlDivisor, this::alternarFuentes);
+        alDobleClicEnDivisor(pnlDivisorExterno, this::alternarCuadernos);
         pnlDivisor.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY,
                 e -> pnlBarraSuperior.actualizarBotonAmpliar(isResultadosAmpliados()));
-        pnlDivisor.addComponentListener(new ComponentAdapter() {
+        pnlDivisorExterno.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
+            pnlBarraSuperior.actualizarBotonCuadernos(isCuadernosVisibles());
+            pnlBarraSuperior.actualizarBotonAmpliar(isResultadosAmpliados());
+        });
+        pnlDivisorExterno.addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                if (!divisorInicializado && pnlDivisor.getWidth() > 0) {
-                    divisorInicializado = true;
-                    pnlDivisor.setDividerLocation(PROPORCION_INICIAL);
+                if (!divisoresInicializados && pnlDivisorExterno.getWidth() > 0) {
+                    divisoresInicializados = true;
+                    pnlDivisorExterno.setDividerLocation(PanelCuadernos.ANCHO_PREFERIDO);
+                    int anchoInterno = pnlDivisorExterno.getWidth() - PanelCuadernos.ANCHO_PREFERIDO;
+                    pnlDivisor.setDividerLocation((int) (anchoInterno * PROPORCION_FUENTES));
                 }
             }
         });
 
         JPanel pnlRaiz = conFondo(new JPanel(new BorderLayout()), p -> p.fondo);
         pnlRaiz.add(pnlBarraSuperior, BorderLayout.NORTH);
-        pnlRaiz.add(pnlDivisor, BorderLayout.CENTER);
+        pnlRaiz.add(pnlDivisorExterno, BorderLayout.CENTER);
+        pnlRaiz.add(pnlBarraEstado, BorderLayout.SOUTH);
         setContentPane(pnlRaiz);
 
         // ---------- Menú lateral de configuración (capa superior, se desliza desde la derecha)
@@ -142,9 +155,39 @@ public class VentanaPrincipal extends JFrame {
         });
         pnlConfiguracion.getBtnCerrarConfiguracion().addActionListener(e -> cerrarConfiguracion());
 
-        setMinimumSize(new Dimension(1100, 700));
-        setSize(1400, 820);
+        setMinimumSize(new Dimension(1180, 720));
+        setSize(1500, 880);
         setLocationRelativeTo(null);
+    }
+
+    private static JSplitPane crearDivisor(JComponent izquierda, JComponent derecha, double peso) {
+        JSplitPane divisor = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, izquierda, derecha);
+        divisor.setUI(new DivisorModerno());
+        divisor.setBorder(null);
+        divisor.setDividerSize(8);
+        divisor.setContinuousLayout(true);
+        divisor.setResizeWeight(peso);
+        conFondo(divisor, p -> p.fondo);
+        return divisor;
+    }
+
+    private static void alDobleClicEnDivisor(JSplitPane divisor, Runnable accion) {
+        java.awt.Component barra = ((BasicSplitPaneUI) divisor.getUI()).getDivider();
+        barra.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    accion.run();
+                }
+            }
+        });
+    }
+
+    /** Escala tipográfica en caliente para toda la ventana (DM-95). */
+    public void aplicarEscala(float escala) {
+        GestorTema.setEscala(escala, getRootPane());
+        pnlCuadernos.refrescarFilas();
+        pnlBarraSuperior.revalidate();
     }
 
     /** Recolorea toda la ventana (incluido el menú lateral) con la paleta activa. */
@@ -156,23 +199,58 @@ public class VentanaPrincipal extends JFrame {
         repaint();
     }
 
-    // ------------------------------------------------------------------ Vista de resultados
+    // ------------------------------------------------------------------ Columnas colapsables
 
-    public boolean isResultadosAmpliados() {
-        return divisorInicializado && pnlDivisor.getDividerLocation() <= 5;
+    public boolean isCuadernosVisibles() {
+        return !divisoresInicializados || pnlDivisorExterno.getDividerLocation() > 5;
     }
 
-    /** Oculta/muestra el panel del documento para que los resultados ocupen toda la ventana. */
-    public void alternarAmpliacionResultados() {
-        if (isResultadosAmpliados()) {
-            if (ultimaPosicionDivisor > 5) {
-                pnlDivisor.setDividerLocation(ultimaPosicionDivisor);
-            } else {
-                pnlDivisor.setDividerLocation(PROPORCION_INICIAL);
-            }
+    public boolean isFuentesVisibles() {
+        return !divisoresInicializados || pnlDivisor.getDividerLocation() > 5;
+    }
+
+    /** Resultados ampliados = cuadernos y fuentes ocultos. */
+    public boolean isResultadosAmpliados() {
+        return divisoresInicializados && !isCuadernosVisibles() && !isFuentesVisibles();
+    }
+
+    public void alternarCuadernos() {
+        if (isCuadernosVisibles()) {
+            ultimaPosicionCuadernos = pnlDivisorExterno.getDividerLocation();
+            pnlDivisorExterno.setDividerLocation(0);
         } else {
+            pnlDivisorExterno.setDividerLocation(Math.max(PanelCuadernos.ANCHO_PREFERIDO - 40, ultimaPosicionCuadernos));
+        }
+    }
+
+    public void alternarFuentes() {
+        if (isFuentesVisibles()) {
             ultimaPosicionDivisor = pnlDivisor.getDividerLocation();
             pnlDivisor.setDividerLocation(0);
+        } else if (ultimaPosicionDivisor > 5) {
+            pnlDivisor.setDividerLocation(ultimaPosicionDivisor);
+        } else {
+            pnlDivisor.setDividerLocation(PROPORCION_FUENTES);
+        }
+    }
+
+    /** Oculta (o vuelve a mostrar) cuadernos y fuentes para que los resultados ocupen la ventana. */
+    public void alternarAmpliacionResultados() {
+        boolean ampliar = !isResultadosAmpliados();
+        if (ampliar) {
+            if (isCuadernosVisibles()) {
+                alternarCuadernos();
+            }
+            if (isFuentesVisibles()) {
+                alternarFuentes();
+            }
+        } else {
+            if (!isCuadernosVisibles()) {
+                alternarCuadernos();
+            }
+            if (!isFuentesVisibles()) {
+                alternarFuentes();
+            }
         }
         pnlBarraSuperior.actualizarBotonAmpliar(isResultadosAmpliados());
     }
@@ -234,11 +312,12 @@ public class VentanaPrincipal extends JFrame {
         int ancho = getLayeredPane().getWidth();
         int alto = getLayeredPane().getHeight();
         int arriba = pnlBarraSuperior.getHeight();
+        int abajo = pnlBarraEstado.getHeight();
         int anchoPanel = Math.min(PanelConfiguracion.ANCHO, ancho);
         int x = ancho - Math.round(anchoPanel * progresoConfiguracion);
-        pnlConfiguracion.setBounds(x, arriba, anchoPanel, Math.max(0, alto - arriba));
+        pnlConfiguracion.setBounds(x, arriba, anchoPanel, Math.max(0, alto - arriba - abajo));
         pnlConfiguracion.revalidate();
-        pnlVelo.setBounds(0, arriba, ancho, Math.max(0, alto - arriba));
+        pnlVelo.setBounds(0, arriba, ancho, Math.max(0, alto - arriba - abajo));
         pnlVelo.setOpacidad(0.45f * progresoConfiguracion);
     }
 
@@ -325,11 +404,63 @@ public class VentanaPrincipal extends JFrame {
         return destino;
     }
 
+    /**
+     * Destino para exportar el mapa mental (PNG) o la infografía (PNG o HTML). Garantiza la
+     * extensión según el filtro elegido y pide confirmación si el archivo ya existe.
+     */
+    public File seleccionarDestinoVisual(String nombreSugerido, boolean permitirHtml, boolean htmlPrimero) {
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle(permitirHtml ? "Exportar infografía" : "Exportar mapa mental");
+        selector.setAcceptAllFileFilterUsed(false);
+        FileNameExtensionFilter filtroPng = new FileNameExtensionFilter("Imagen PNG (*.png)", "png");
+        FileNameExtensionFilter filtroHtml = new FileNameExtensionFilter("Página HTML imprimible (*.html)", "html");
+        selector.addChoosableFileFilter(filtroPng);
+        if (permitirHtml) {
+            selector.addChoosableFileFilter(filtroHtml);
+        }
+        boolean html = permitirHtml && htmlPrimero;
+        selector.setFileFilter(html ? filtroHtml : filtroPng);
+        selector.setSelectedFile(new File(nombreSugerido + (html ? ".html" : ".png")));
+        selector.addPropertyChangeListener(JFileChooser.FILE_FILTER_CHANGED_PROPERTY, e ->
+                selector.setSelectedFile(new File(nombreSugerido + (e.getNewValue() == filtroHtml ? ".html" : ".png"))));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        File destino = selector.getSelectedFile();
+        String nombre = destino.getName().toLowerCase(Locale.ROOT);
+        if (!nombre.endsWith(".png") && !nombre.endsWith(".html") && !nombre.endsWith(".htm")) {
+            destino = new File(destino.getParentFile(), destino.getName()
+                    + (selector.getFileFilter() == filtroHtml ? ".html" : ".png"));
+        }
+        if (destino.exists() && !confirmar("El archivo «" + destino.getName() + "» ya existe. ¿Deseas reemplazarlo?",
+                "Confirmar sobrescritura")) {
+            return null;
+        }
+        return destino;
+    }
+
     // ------------------------------------------------------------------ Mensajes y diálogos
 
     /** Mini menú de cantidad. @return la cantidad elegida o {@code null} si se canceló. */
     public Integer pedirCantidad(String sustantivo, int maximo, int predeterminado, String detalle) {
         return DialogoCantidad.preguntar(this, sustantivo, maximo, predeterminado, detalle);
+    }
+
+    /** Pide un texto (p. ej. el nuevo título de un cuaderno). @return {@code null} si se canceló. */
+    public String pedirTexto(String titulo, String mensaje, String inicial) {
+        Object respuesta = JOptionPane.showInputDialog(this, mensaje, titulo, JOptionPane.PLAIN_MESSAGE, null, null,
+                inicial);
+        return respuesta == null ? null : respuesta.toString();
+    }
+
+    /** Selector para volver a ubicar un PDF de contexto que se movió (DM-90). */
+    public File seleccionarPdfMovido(String nombre) {
+        JFileChooser selector = new JFileChooser();
+        selector.setDialogTitle("¿Dónde está ahora «" + nombre + "»?");
+        selector.setAcceptAllFileFilterUsed(false);
+        selector.setFileFilter(new FileNameExtensionFilter("Documentos PDF (*.pdf)", "pdf"));
+        selector.setSelectedFile(new File(nombre));
+        return selector.showOpenDialog(this) == JFileChooser.APPROVE_OPTION ? selector.getSelectedFile() : null;
     }
 
     /** Abre una página en el navegador. @return {@code false} si el sistema no lo permite. */
@@ -374,5 +505,13 @@ public class VentanaPrincipal extends JFrame {
 
     public InteractiveView getInteractiveView() {
         return pnlDerecho;
+    }
+
+    public PanelCuadernos getPanelCuadernos() {
+        return pnlCuadernos;
+    }
+
+    public BarraEstadoView getBarraEstado() {
+        return pnlBarraEstado;
     }
 }

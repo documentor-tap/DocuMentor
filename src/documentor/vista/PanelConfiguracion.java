@@ -44,6 +44,9 @@ public class PanelConfiguracion extends JPanel {
     private final BotonEstilizado btnCerrarConfiguracion;
     private final JLabel lblTemaActual;
     private final BotonEstilizado btnModoTema;
+    // Sprint 5 (DM-86): respaldo en Supabase
+    private final TextoAjustable lblEstadoNube;
+    private final BotonEstilizado btnSincronizarNube;
     private final TextoAjustable lblEstadoIA;
     private final TextoAjustable lblClaveGuardada;
     private final JPasswordField txtApiKey;
@@ -145,6 +148,13 @@ public class PanelConfiguracion extends JPanel {
         lblUbicacionArchivo = conTexto(new TextoAjustable("", GestorTema.fuente(Font.PLAIN, 12f), false),
                 p -> p.textoSecundario);
 
+        // ---------- Respaldo en la nube (Supabase, DM-86)
+        lblEstadoNube = conTexto(new TextoAjustable("", GestorTema.fuente(Font.PLAIN, 13f), false),
+                p -> p.textoSecundario);
+        btnSincronizarNube = new BotonEstilizado("Sincronizar ahora", new IconoVectorial(Tipo.NUBE, 16),
+                Variante.SECUNDARIO);
+        btnSincronizarNube.setToolTipText("Sube a Supabase los cuadernos, puntajes y preferencias pendientes");
+
         // ---------- Atajos
         TextoAjustable lblAtajos = conTexto(new TextoAjustable(
                 "Espacio: voltear flashcard\n← / →: tarjeta anterior / siguiente\n"
@@ -172,6 +182,10 @@ public class PanelConfiguracion extends JPanel {
         agregar(pnlContenido, btnEliminarClave, 2);
         agregar(pnlContenido, btnObtenerClave, 10);
         agregar(pnlContenido, lblUbicacionArchivo, 20);
+        agregar(pnlContenido, new LineaDivisoria(), 18);
+        agregar(pnlContenido, titulo("RESPALDO EN LA NUBE"), 10);
+        agregar(pnlContenido, lblEstadoNube, 10);
+        agregar(pnlContenido, btnSincronizarNube, 20);
         agregar(pnlContenido, new LineaDivisoria(), 18);
         agregar(pnlContenido, titulo("ATAJOS"), 8);
         agregar(pnlContenido, lblAtajos, 0);
@@ -296,6 +310,23 @@ public class PanelConfiguracion extends JPanel {
                 conTexto(lblResultadoClave, p -> p.textoSecundario);
         }
         revalidate();
+    }
+
+    /**
+     * Estado del respaldo en Supabase (DM-86).
+     * @param activa {@code false} si no hay credenciales: se oculta el botón de sincronizar
+     */
+    public void mostrarEstadoNube(String texto, TipoMensaje tipo, boolean activa) {
+        lblEstadoNube.setTexto(texto == null ? "" : texto);
+        conTexto(lblEstadoNube, tipo == TipoMensaje.EXITO ? p -> p.exito
+                : tipo == TipoMensaje.ERROR ? p -> p.advertencia : p -> p.textoSecundario);
+        btnSincronizarNube.setVisible(activa);
+        revalidate();
+        repaint();
+    }
+
+    public JButton getBtnSincronizarNube() {
+        return btnSincronizarNube;
     }
 
     /** Deshabilita los botones de la clave mientras se consulta a OpenRouter. */

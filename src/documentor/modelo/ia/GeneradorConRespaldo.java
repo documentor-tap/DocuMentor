@@ -55,6 +55,16 @@ public class GeneradorConRespaldo implements GeneradorMaterial {
     }
 
     @Override
+    public documentor.modelo.MapaMental generarMapaMental(String texto, List<ArchivoContexto> contextos) {
+        return conRespaldo(g -> java.util.Collections.singletonList(g.generarMapaMental(texto, contextos))).get(0);
+    }
+
+    @Override
+    public documentor.modelo.Infografia generarInfografia(String texto, List<ArchivoContexto> contextos) {
+        return conRespaldo(g -> java.util.Collections.singletonList(g.generarInfografia(texto, contextos))).get(0);
+    }
+
+    @Override
     public boolean leePdfCompletos() {
         return principal.leePdfCompletos();
     }

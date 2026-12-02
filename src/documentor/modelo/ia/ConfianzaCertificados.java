@@ -24,7 +24,7 @@ import javax.net.ssl.X509TrustManager;
  * almacén de Java <b>o</b> el de Windows. No desactiva la seguridad: la cadena
  * de certificados y el nombre del servidor se siguen verificando.</p>
  */
-final class ConfianzaCertificados {
+public final class ConfianzaCertificados {
 
     private static volatile SSLSocketFactory fabrica;
 
@@ -32,7 +32,7 @@ final class ConfianzaCertificados {
     }
 
     /** Fábrica de sockets TLS con la confianza combinada (Java + Windows). */
-    static SSLSocketFactory fabrica() {
+    public static SSLSocketFactory fabrica() {
         if (fabrica == null) {
             synchronized (ConfianzaCertificados.class) {
                 if (fabrica == null) {

@@ -5,7 +5,6 @@ import documentor.modelo.ExportadorMaterial;
 import documentor.modelo.LectorDocumentos;
 import documentor.modelo.SesionEstudio;
 import documentor.modelo.ia.ConfiguracionIA;
-import documentor.modelo.persistencia.AlmacenLocalJson;
 import documentor.vista.VentanaPrincipal;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -36,7 +35,8 @@ public final class Main {
             ConfiguracionIA configuracion = ConfiguracionIA.cargar(Main.class);
             VentanaPrincipal vista = new VentanaPrincipal();
             ControladorPrincipal controlador = new ControladorPrincipal(vista, new SesionEstudio(), configuracion,
-                    new LectorDocumentos(), new ExportadorMaterial(), AlmacenLocalJson.enCarpetaPredeterminada());
+                    new LectorDocumentos(), new ExportadorMaterial(),
+                    new java.io.File(System.getProperty("user.home"), ".documentor"));
             controlador.iniciar();
         });
     }

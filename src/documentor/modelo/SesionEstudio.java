@@ -3,6 +3,7 @@ package documentor.modelo;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Estado de la aplicación (memoria temporal): documento actual, material generado,
@@ -11,7 +12,7 @@ import java.util.List;
 public class SesionEstudio {
 
     /** Pantalla lógica en la que se encuentra el usuario. */
-    public enum Modo { VACIO, FLASHCARDS, EXAMEN, RESULTADO }
+    public enum Modo { VACIO, FLASHCARDS, EXAMEN, RESULTADO, MAPA_MENTAL, INFOGRAFIA }
 
     private Documento documento;
     private Modo modo = Modo.VACIO;
@@ -24,6 +25,10 @@ public class SesionEstudio {
     private int indicePregunta;
 
     private final List<ArchivoContexto> listaContextos = new ArrayList<>();
+
+    // Sprint 5 (DM-92): herramientas visuales
+    private MapaMental mapaMental;
+    private Infografia infografia;
 
     // Sprint 5: cuaderno activo (parte persistente) y PDF de contexto que ya no están en disco
     private CuadernoEstudio cuaderno;
@@ -60,10 +65,26 @@ public class SesionEstudio {
         if (faltantes != null) {
             listaContextosFaltantes.addAll(faltantes);
         }
+        mapaMental = leerSinFallar(nuevo.getMapaMental(), true);
+        infografia = leerSinFallar(nuevo.getInfografia(), false);
         indiceFlashcard = 0;
         indicePregunta = 0;
         respuestaVisible = false;
-        modo = !listaFlashcards.isEmpty() ? Modo.FLASHCARDS : !listaPreguntas.isEmpty() ? Modo.EXAMEN : Modo.VACIO;
+        modo = !listaFlashcards.isEmpty() ? Modo.FLASHCARDS : !listaPreguntas.isEmpty() ? Modo.EXAMEN
+                : mapaMental != null ? Modo.MAPA_MENTAL : infografia != null ? Modo.INFOGRAFIA : Modo.VACIO;
+    }
+
+    /** Un mapa o infografía guardado con otro formato no debe impedir abrir el cuaderno. */
+    @SuppressWarnings("unchecked")
+    private static <T> T leerSinFallar(Map<String, Object> json, boolean esMapa) {
+        if (json == null) {
+            return null;
+        }
+        try {
+            return (T) (esMapa ? MapaMental.desdeJson(json) : Infografia.desdeJson(json));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** Copia al cuaderno el estado actual de la sesión (antes de guardarlo). */
@@ -74,6 +95,8 @@ public class SesionEstudio {
         cuaderno.setDocumento(documento);
         cuaderno.reemplazarFlashcards(listaFlashcards);
         cuaderno.reemplazarPreguntas(listaPreguntas);
+        cuaderno.setMapaMental(mapaMental == null ? null : mapaMental.aJson());
+        cuaderno.setInfografia(infografia == null ? null : infografia.aJson());
         cuaderno.reemplazarContextos(listaContextos);
         for (ReferenciaContexto faltante : listaContextosFaltantes) {
             cuaderno.agregarContexto(faltante);
@@ -97,6 +120,8 @@ public class SesionEstudio {
         this.documento = documento;
         listaFlashcards.clear();
         listaPreguntas.clear();
+        mapaMental = null;
+        infografia = null;
         indiceFlashcard = 0;
         indicePregunta = 0;
         respuestaVisible = false;
@@ -105,6 +130,19 @@ public class SesionEstudio {
 
     public Documento getDocumento() {
         return documento;
+    }
+
+    /**
+     * Reemplaza el texto del documento conservando el material ya generado (edición en Fuentes).
+     * Si el cuaderno no tenía documento, se crea uno de notas.
+     */
+    public void actualizarTextoDocumento(String texto) {
+        String nuevoTexto = texto == null ? "" : texto;
+        if (documento == null) {
+            documento = new Documento("Notas del cuaderno", nuevoTexto, null);
+        } else {
+            documento = new Documento(documento.getNombreArchivo(), nuevoTexto, documento.getArchivoOrigen());
+        }
     }
 
     public boolean tieneDocumento() {
@@ -332,6 +370,31 @@ public class SesionEstudio {
         return tieneDocumento() || tieneContextos();
     }
 
+    // ------------------------------------------------------------------ Mapa mental e infografía (Sprint 5)
+
+    public void cargarMapaMental(MapaMental nuevo) {
+        mapaMental = nuevo;
+        modo = nuevo == null ? Modo.VACIO : Modo.MAPA_MENTAL;
+    }
+
+    public MapaMental getMapaMental() {
+        return mapaMental;
+    }
+
+    public void cargarInfografia(Infografia nueva) {
+        infografia = nueva;
+        modo = nueva == null ? Modo.VACIO : Modo.INFOGRAFIA;
+    }
+
+    public Infografia getInfografia() {
+        return infografia;
+    }
+
+    /** Cambia de herramienta sin regenerar (pestañas de la vista); el Controlador decide el modo. */
+    public void cambiarModo(Modo nuevo) {
+        modo = nuevo == null ? Modo.VACIO : nuevo;
+    }
+
     // ------------------------------------------------------------------ Exportación
 
     /** Material que corresponde exportar según la pantalla activa, o null si no hay. */
@@ -341,6 +404,12 @@ public class SesionEstudio {
         }
         if ((modo == Modo.EXAMEN || modo == Modo.RESULTADO) && !listaPreguntas.isEmpty()) {
             return TipoMaterial.EXAMEN;
+        }
+        if (modo == Modo.MAPA_MENTAL && mapaMental != null) {
+            return TipoMaterial.MAPA_MENTAL;
+        }
+        if (modo == Modo.INFOGRAFIA && infografia != null) {
+            return TipoMaterial.INFOGRAFIA;
         }
         return null;
     }

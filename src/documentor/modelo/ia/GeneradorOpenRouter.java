@@ -3,8 +3,11 @@ package documentor.modelo.ia;
 import documentor.modelo.ArchivoContexto;
 import documentor.modelo.Flashcard;
 import documentor.modelo.GeneradorMaterial;
+import documentor.modelo.Infografia;
 import documentor.modelo.LimitesGeneracion;
+import documentor.modelo.MapaMental;
 import documentor.modelo.PreguntaExamen;
+import documentor.modelo.TipoMaterial;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -71,7 +74,7 @@ public class GeneradorOpenRouter implements GeneradorMaterial {
                 + "Formato EXACTO:\n"
                 + "{\"flashcards\":[{\"pregunta\":\"...\",\"respuesta\":\"...\"}]}"
                 + bloqueTexto(texto);
-        return generar(prompt, contextos, json -> convertirFlashcards(json, cantidad), cantidad);
+        return generar(TipoMaterial.FLASHCARDS, prompt, contextos, json -> convertirFlashcards(json, cantidad), cantidad);
     }
 
     @Override
@@ -84,7 +87,38 @@ public class GeneradorOpenRouter implements GeneradorMaterial {
                 + "Formato EXACTO:\n"
                 + "{\"preguntas\":[{\"enunciado\":\"...\",\"opciones\":[\"...\",\"...\",\"...\",\"...\"],\"correcta\":0}]}"
                 + bloqueTexto(texto);
-        return generar(prompt, contextos, json -> convertirPreguntas(json, cantidad), cantidad);
+        return generar(TipoMaterial.EXAMEN, prompt, contextos, json -> convertirPreguntas(json, cantidad), cantidad);
+    }
+
+    /** Sprint 5 (DM-92): mapa mental con el contrato exacto de {@link MapaMental}. */
+    @Override
+    public MapaMental generarMapaMental(String texto, List<ArchivoContexto> contextos) {
+        String prompt = "Crea un MAPA MENTAL " + describirFuente(texto, contextos) + ". "
+                + "El \"titulo\" es el concepto central (máximo 6 palabras). Incluye de 3 a 6 ramas principales; "
+                + "cada rama tiene de 2 a 5 subramas. \"detalle\" es una explicación breve de una sola línea "
+                + "(máximo 20 palabras) basada en la fuente.\n"
+                + "Formato EXACTO:\n"
+                + "{\"titulo\":\"...\",\"ramas\":[{\"titulo\":\"...\",\"subramas\":"
+                + "[{\"titulo\":\"...\",\"detalle\":\"...\"}]}]}"
+                + bloqueTexto(texto);
+        return generar(TipoMaterial.MAPA_MENTAL, prompt, contextos,
+                json -> Collections.singletonList(MapaMental.desdeJson(json)), 1).get(0);
+    }
+
+    /** Sprint 5 (DM-92): infografía con el contrato exacto de {@link Infografia}. */
+    @Override
+    public Infografia generarInfografia(String texto, List<ArchivoContexto> contextos) {
+        String prompt = "Crea una INFOGRAFÍA " + describirFuente(texto, contextos) + ". "
+                + "\"subtitulo\" resume el tema en una frase. \"datosClave\" tiene de 2 a 4 datos tomados de la fuente: "
+                + "\"valor\" es muy corto (por ejemplo \"85%\", \"3 fases\", \"1998\") y \"etiqueta\" explica el dato en "
+                + "pocas palabras. \"secciones\" tiene de 2 a 4 bloques (comparativas o pasos) con 2 a 4 puntos breves cada uno. "
+                + "\"conclusion\" es un resumen ejecutivo de una oración.\n"
+                + "Formato EXACTO:\n"
+                + "{\"titulo\":\"...\",\"subtitulo\":\"...\",\"datosClave\":[{\"valor\":\"...\",\"etiqueta\":\"...\"}],"
+                + "\"secciones\":[{\"titulo\":\"...\",\"puntos\":[\"...\",\"...\"]}],\"conclusion\":\"...\"}"
+                + bloqueTexto(texto);
+        return generar(TipoMaterial.INFOGRAFIA, prompt, contextos,
+                json -> Collections.singletonList(Infografia.desdeJson(json)), 1).get(0);
     }
 
     /** Explica al modelo de dónde sale la información (texto, PDF adjuntos o ambos). */
@@ -159,14 +193,21 @@ public class GeneradorOpenRouter implements GeneradorMaterial {
 
     // ------------------------------------------------------------------ Orquestación de modelos
 
-    private <T> List<T> generar(String prompt, List<ArchivoContexto> pdfs, Function<Map<?, ?>, List<T>> conversor,
-                                int cantidad) {
+    /**
+     * Prueba los modelos en el orden que decide {@link EnrutadorModelos} para la herramienta y,
+     * si todos fallan, otros modelos gratis del catálogo.
+     */
+    private <T> List<T> generar(TipoMaterial tipo, String prompt, List<ArchivoContexto> pdfs,
+                                Function<Map<?, ?>, List<T>> conversor, int cantidad) {
         Set<String> probados = new HashSet<>();
         List<String> errores = new ArrayList<>();
         // Presupuesto total: como máximo el doble del timeout de una petición
         limiteTiempo = System.currentTimeMillis() + configuracion.getTimeoutSegundos() * 2000L;
 
-        List<T> resultado = intentarModelos(configuracion.getModelos(), prompt, pdfs, conversor, probados, errores);
+        List<String> catalogo = EnrutadorModelos.necesitaCatalogo(tipo) && configuracion.isDescubrirModelos()
+                ? obtenerModelosDescubiertos(new ArrayList<String>()) : Collections.<String>emptyList();
+        List<String> iniciales = EnrutadorModelos.ordenar(tipo, configuracion.getModelos(), catalogo);
+        List<T> resultado = intentarModelos(iniciales, prompt, pdfs, conversor, probados, errores);
         if (resultado == null && configuracion.isDescubrirModelos()) {
             List<String> extra = new ArrayList<>();
             for (String modelo : obtenerModelosDescubiertos(errores)) {
