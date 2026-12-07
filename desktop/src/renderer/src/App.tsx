@@ -1,0 +1,98 @@
+import { useEffect } from 'react'
+import { Toaster } from 'sonner'
+import { esTemaClaro, temaDe } from '@shared/material'
+import { useApp } from './store'
+import { BarraTitulo } from './components/BarraTitulo'
+import { Kardex } from './components/Kardex'
+import { Fuentes, abrirDocumento } from './components/Fuentes'
+import { Estudio } from './components/Estudio'
+import { Asistente } from './components/Asistente'
+import { Bienvenida } from './components/Bienvenida'
+import { Paleta } from './components/Paleta'
+import { Configuracion } from './components/Configuracion'
+import { EstadoSistema } from './components/EstadoSistema'
+import { Perfil } from './components/Perfil'
+import { ModalAgregarFuentes } from './components/ModalAgregarFuentes'
+import { TutorialInteractivo } from './components/TutorialInteractivo'
+import { Estadisticas } from './components/Estadisticas'
+
+export function App() {
+  const listo = useApp((s) => s.listo)
+  const cuaderno = useApp((s) => s.cuaderno)
+  const lista = useApp((s) => s.lista)
+  const busqueda = useApp((s) => s.busqueda)
+  const prefs = useApp((s) => s.preferencias)
+  const ampliado = useApp((s) => s.ampliado)
+  const fuentesAbiertas = useApp((s) => s.fuentesAbiertas)
+
+  useEffect(() => { useApp.getState().iniciar() }, [])
+
+  // Un cuaderno sin fuentes abre el panel de Fuentes para que se vea por dónde empezar
+  const idCuaderno = cuaderno?.id
+  const sinFuentes = !!cuaderno && !cuaderno.documento && !cuaderno.contextos.length
+  useEffect(() => {
+    if (idCuaderno && sinFuentes) useApp.getState().alternarFuentes(true)
+  }, [idCuaderno, sinFuentes])
+
+  // Escena, modo claro/oscuro, escala y densidad
+  useEffect(() => {
+    if (!prefs) return
+    const raiz = document.documentElement
+    const tema = temaDe(prefs)
+    const claro = esTemaClaro(tema)
+    delete raiz.dataset.scene   // el diseño tipo cuaderno usa superficies lisas en lugar de paisajes
+    raiz.dataset.theme = claro ? 'light' : 'dark'   // base clara u oscura
+    raiz.dataset.tema = tema                         // paleta: crema, pizarra o terracota
+    raiz.dataset.densidad = prefs.densidad
+    raiz.style.setProperty('--scale', String(prefs.escalaFuente))
+    window.documentor.app.temaVentana(!claro)
+  }, [prefs])
+
+  // Atajos globales
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const s = useApp.getState()
+      const tecla = e.key.toLowerCase()
+      if (e.ctrlKey && tecla === 'k') { e.preventDefault(); s.set({ paletaAbierta: !s.paletaAbierta }) }
+      else if (e.ctrlKey && tecla === 'n') { e.preventDefault(); s.nuevoCuaderno() }
+      else if (e.ctrlKey && tecla === 'o') { e.preventDefault(); abrirDocumento() }
+      else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.set({ configAbierta: true }) }
+      else if (e.ctrlKey && e.shiftKey && tecla === 'f') { e.preventDefault(); s.alternarFuentes() }
+      else if (e.ctrlKey && tecla === 'b') { e.preventDefault(); s.alternarKardex() }
+      else if (e.ctrlKey && tecla === 'j') { e.preventDefault(); s.alternarAsistente() }
+    }
+    window.addEventListener('keydown', h)
+    const alCerrar = () => { useApp.getState().guardarAhora() }
+    window.addEventListener('beforeunload', alCerrar)
+    return () => { window.removeEventListener('keydown', h); window.removeEventListener('beforeunload', alCerrar) }
+  }, [])
+
+  const sinCuadernos = listo && !cuaderno && lista.length === 0 && !busqueda
+
+  return (
+    <div className="app">
+      <BarraTitulo />
+      <div className={`main ${ampliado ? 'ampliado' : ''}`}>
+        {!ampliado && <Kardex />}
+        {!listo ? null : sinCuadernos ? <Bienvenida /> : cuaderno ? (
+          <>
+            {!ampliado && fuentesAbiertas && <Fuentes />}
+            <Estudio />
+            {!ampliado && <Asistente />}
+          </>
+        ) : (
+          <section className="welcome sin-seleccion"><div className="w-inner"><h1>Elige un cuaderno</h1><p className="lead">Selecciona un cuaderno del kárdex o crea uno nuevo con Ctrl N.</p></div></section>
+        )}
+      </div>
+      <Paleta />
+      <Configuracion />
+      <EstadoSistema />
+      <Perfil />
+      <ModalAgregarFuentes />
+      <Estadisticas />
+      <TutorialInteractivo />
+      <Toaster position="bottom-right" offset={{ bottom: 18, right: 18 }} theme={esTemaClaro(temaDe(prefs)) ? 'light' : 'dark'} visibleToasts={2} expand={false}
+        toastOptions={{ className: 'toast-dm' }} closeButton />
+    </div>
+  )
+}
