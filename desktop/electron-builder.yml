@@ -1,0 +1,30 @@
+appId: mx.tecnm.pachuca.documentor
+productName: DocuMentor
+directories:
+  buildResources: resources
+  output: dist
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asarUnpack:
+  - resources/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+  executableName: DocuMentor
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: DocuMentor
+  artifactName: DocuMentor-Setup-${version}.${ext}
+npmRebuild: false
+# v2.1: los correos de Supabase (verificar cuenta / restablecer contraseña) abren la app con documentor://auth
+protocols:
+  - name: DocuMentor
+    schemes:
+      - documentor
