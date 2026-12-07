@@ -1,0 +1,92 @@
+/* =====================================================================
+   Tokens de los tres temas: crema, pizarra y terracota («Atardecer»)
+   Únicamente variables. Todo lo demás usa estas variables, así cada tema se respeta sin reglas por tema.
+   ===================================================================== */
+
+/* =====================================================================
+   Temas «Editorial Bento / Pastel minimalista» (Etapa 3)
+   Se apoyan en la base clara u oscura (data-theme) y cambian la paleta (data-tema).
+   Todo opaco: sin transparencias ni desenfoques. Contraste AA verificado con
+   tests/e2e/auditoria.mjs.
+   ===================================================================== */
+
+/* ---------- Claro crema ---------- */
+:root[data-tema="crema"] {
+  --fondo-app: #F7F3EE; --superficie: #FFFFFF; --superficie-2: #FBF8F4;
+  --glass: var(--superficie); --glass-read: var(--superficie); --glass-strong: #FFFFFF;
+  --n1: #FBF8F4; --n2: #EDE6DE; --n3: #FFFFFF; --n4: #E4DBD0; --n5: #D8CDBF;
+  --n6: #9A8F83; --n7: #6E655C; --n8: #57504A; --n9: #36312D; --n10: #18181B;
+  --line: #E6DED4; --line-strong: #D6CBBE;
+  --accent: #18181B; --accent-ink: #F7F3EE; --accent-solid: #18181B; --accent-fill: #18181B;
+  --accent-soft: #DDD2F9; --accent-line: #B9A8EE;
+  --hi-card: #FFFFFF;
+  --ok: #1D6B3B; --ok-soft: #D3F0E1;
+  --warn: #8A4B00; --warn-soft: #FBE3CC;
+  --shadow-panel: 0 1px 2px rgba(24,24,27,.06);
+  --shadow-pop: 0 6px 20px rgba(24,24,27,.14), 0 1px 3px rgba(24,24,27,.10);
+  --stripe: repeating-linear-gradient(-55deg, #B9A8EE 0 3px, #EFEAFD 3px 6px);
+  --t-amber-bg: #F9D5B8;  --t-amber-tx: #4D2508;  --t-amber-ic: #9A4A12;
+  --t-blue-bg: #D3E2F6;   --t-blue-tx: #142E52;   --t-blue-ic: #2F5C9C;
+  --t-teal-bg: #C4EEDB;   --t-teal-tx: #0F3D29;   --t-teal-ic: #1F7A50;
+  --t-violet-bg: #DDD2F9; --t-violet-tx: #2B1C5C; --t-violet-ic: #5B3FB8;
+  --t-pink-bg: #F5C6C6;   --t-pink-tx: #561616;   --t-pink-ic: #A83434;
+}
+
+/* ---------- Oscuro pizarra ---------- */
+:root[data-tema="pizarra"] {
+  --fondo-app: #14171F; --superficie: #1C202B; --superficie-2: #20242F;
+  --glass: var(--superficie); --glass-read: var(--superficie); --glass-strong: #262B38;
+  --n1: #191C25; --n2: #262B38; --n3: #2A2F3D; --n4: #303646; --n5: #3D4457;
+  --n6: #69718A; --n7: #8E96AA; --n8: #AAB1C2; --n9: #CACFDB; --n10: #ECEDEF;
+  --line: #2A3040; --line-strong: #363D50;
+  --accent: #DDD2F9; --accent-ink: #14171F; --accent-solid: #DDD2F9; --accent-fill: #DDD2F9;
+  --accent-soft: #352F52; --accent-line: #6F5FA8;
+  --hi-card: #20242F;
+  --ok: #7FD8B0; --ok-soft: #1E3A31;
+  --warn: #F4C08A; --warn-soft: #3E3022;
+  --shadow-panel: none;
+  --shadow-pop: 0 8px 28px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.4);
+  --stripe: repeating-linear-gradient(-55deg, #6F5FA8 0 3px, #2A2F3D 3px 6px);
+  --t-amber-bg: #4A3626;  --t-amber-tx: #F9D5B8;  --t-amber-ic: #F4B98A;
+  --t-blue-bg: #23304A;   --t-blue-tx: #D3E2F6;   --t-blue-ic: #9DBCEB;
+  --t-teal-bg: #22433A;   --t-teal-tx: #C4EEDB;   --t-teal-ic: #7FD8B0;
+  --t-violet-bg: #352F52; --t-violet-tx: #DDD2F9; --t-violet-ic: #B9A8EE;
+  --t-pink-bg: #4A2E33;   --t-pink-tx: #F5C6C6;   --t-pink-ic: #EE9A9A;
+}
+
+/* ---------- Atardecer terracota ---------- */
+:root[data-tema="terracota"] {
+  --fondo-app: #C68B6E; --superficie: #EFE3D3; --superficie-2: #F5ECE1;
+  --glass: var(--superficie); --glass-read: var(--superficie); --glass-strong: #F8F1E8;
+  --n1: #F5ECE1; --n2: #E3D0BA; --n3: #F8F1E8; --n4: #D9C2A9; --n5: #C9AE90;
+  --n6: #8F735C; --n7: #66503F; --n8: #533F31; --n9: #36281F; --n10: #18181B;
+  --line: #DAC6AF; --line-strong: #CAB295;
+  --accent: #18181B; --accent-ink: #EFE3D3; --accent-solid: #18181B; --accent-fill: #18181B;
+  --accent-soft: #F2C9B5; --accent-line: #C8795A;
+  --hi-card: #F8F1E8;
+  --ok: #1E5E36; --ok-soft: #CFE6D2;
+  --warn: #7A3E00; --warn-soft: #F3D9B4;
+  --shadow-panel: 0 1px 2px rgba(60,30,15,.10);
+  --shadow-pop: 0 8px 24px rgba(60,30,15,.22), 0 1px 3px rgba(60,30,15,.14);
+  --stripe: repeating-linear-gradient(-55deg, #C8795A 0 3px, #F2DCCD 3px 6px);
+  --t-amber-bg: #E8C27A;  --t-amber-tx: #3A2604;  --t-amber-ic: #7A4E00;   /* ocre */
+  --t-blue-bg: #CBD9E6;   --t-blue-tx: #17293D;   --t-blue-ic: #335A80;
+  --t-teal-bg: #BFE3CF;   --t-teal-tx: #113725;   --t-teal-ic: #23704A;
+  --t-violet-bg: #D6CBEF; --t-violet-tx: #2A1D55; --t-violet-ic: #5A41A8;   /* lavanda */
+  --t-pink-bg: #F2B8A2;   --t-pink-tx: #4A1A0A;   --t-pink-ic: #9C3A1A;     /* coral */
+}
+/* Lo que se dibuja directo sobre el fondo terracota (barra de título y de estado) usa tinta oscura:
+   #18181B sobre #C68B6E da 6.2:1; los grises normales no llegarían a 4.5:1. */
+:root[data-tema="terracota"] .titlebar,
+:root[data-tema="terracota"] .status { --n6: #2E2119; --n7: #2A1E16; --n8: #231912; --n9: #1C140E; color: #18181B; }
+:root[data-tema="terracota"] .crumb .mono { background: #EFE3D3; color: #36281F; border-color: #CAB295; }
+:root[data-tema="terracota"] .mark { background: #18181B; }
+:root[data-tema="terracota"] .mark::after { background: #E8C27A; }
+
+/* ---------- Tokens semánticos v2.2 (antes eran colores fijos que no seguían el tema) ---------- */
+:root[data-tema="crema"]     { --error: #B42343; --error-soft: #F8DCE2; --error-solid: #C9374F; --error-ink: #FFFFFF;
+                               --sobre-acento: var(--accent-ink); --ok-ink: #FFFFFF; }
+:root[data-tema="pizarra"]   { --error: #F58FA3; --error-soft: #43262E; --error-solid: #E25A72; --error-ink: #14171F;
+                               --sobre-acento: var(--accent-ink); --ok-ink: #0E2A1E; }
+:root[data-tema="terracota"] { --error: #9A1F3A; --error-soft: #F3CFC6; --error-solid: #B42F48; --error-ink: #FFFFFF;
+                               --sobre-acento: var(--accent-ink); --ok-ink: #FFFFFF; }

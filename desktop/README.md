@@ -1,0 +1,153 @@
+# DocuMentor v2.2 · App de escritorio (Electron)
+
+Versión 2.2.0 de DocuMentor como app de escritorio para Windows. La **v1.2 en Java Swing sigue siendo la versión
+oficial del semestre** y no se modificó. Ambas versiones leen y escriben los mismos cuadernos
+(`~/.documentor/cuadernos/<id>.json`), así que un cuaderno creado en una se abre en la otra.
+
+Stack: Electron 45 · electron-vite · React 19 · TypeScript · Tailwind CSS 4 · electron-builder.
+
+## Ejecutar
+
+```powershell
+cd desktop
+npm install
+npm run dev        # app con recarga en caliente
+npm test           # pruebas de la lógica (vitest)
+npm run build      # compila main, preload y renderer en out/
+npm run dist       # instalador .exe (NSIS) en dist/
+```
+
+> Si `npm install` no descarga Electron (npm 11 bloquea scripts de instalación), ejecuta
+> `node node_modules/electron/install.js`. El `package.json` ya aprueba el script de `electron`.
+
+Prueba de humo de la app real (abre la ventana, genera los 4 modos con el simulador y toma capturas en una
+carpeta temporal, sin tocar tus cuadernos):
+
+```powershell
+npm run build
+node tests/e2e/recorrido.mjs "$env:TEMP\documentor-capturas" tests/e2e/ejemplo_requisitos.txt
+node tests/e2e/v21.mjs "$env:TEMP\documentor-v21"     # perfil, layout, estado, tutorial, fuentes, carpeta, modelo
+node tests/e2e/cuenta.mjs "$env:TEMP\documentor-cuenta" # asistente movible, ver contraseña y recuperación (Supabase simulado en 127.0.0.1)
+node tests/e2e/v22.mjs "$env:TEMP\documentor-v22" tests/e2e/ejemplo_requisitos.txt # preset, V/F y abierta, atajos, Mi Progreso, temas
+node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e importar cuaderno (diálogos simulados)
+```
+
+## Novedades de la v2.2
+
+- **Estrategias de estudio**: selector de estilo (Equilibrado, Memorización, Casos prácticos, Feynman) y dificultad
+  (Introductorio, Intermedio, Avanzado) en Estudio. Cada combinación es una estrategia (`main/ai/estrategias.ts`,
+  patrón *Strategy*) que arma los prompts de flashcards, examen, mapa y evaluación; el simulador también los respeta.
+  El preset se guarda en el cuaderno.
+- **Tipos de reactivo**: opción múltiple (predeterminado), verdadero/falso y respuesta abierta; se activan con
+  chips y la cantidad se reparte entre los tipos. La respuesta abierta la califica la IA (0–100 con
+  retroalimentación) y, sin IA, una evaluación local por conceptos clave. Filtro «Pendientes o falladas».
+  ⚠️ La v1.2 (Java) solo entiende opción múltiple: si abre un cuaderno con V/F o abiertas, las omite y, al
+  guardarlo (basta con cambiar de cuaderno), las borra del archivo junto con el preset. La app lo avisa al activar esos tipos.
+- **Rango de páginas**: al agregar un PDF (principal o de contexto) se eligen las páginas. Un PDF de contexto con
+  rango envía a la IA solo el texto de esas páginas; si es escaneado (sin texto) se envía completo con aviso.
+- **Teclado**: flashcards (Espacio voltear, ← → navegar, 1–3 calificar, E editar en línea) y examen
+  (1–4 / A–D, V/F, Enter); insignias de atajos en los botones.
+- **Exportar e importar cuadernos** (`.documentor.json`, máx. 60 MB) desde el Kárdex, el modal de fuentes o la
+  paleta. Un id repetido se importa como copia «(importado)».
+- **Mi Progreso**: racha de días, promedio de exámenes, mapa de actividad de 5 semanas, evolución por cuaderno y
+  flashcards dominadas contra pendientes (barra de título, Perfil o Ctrl K).
+- **Ollama local (opcional)**: Configuración → Ollama. Apagado por defecto; si está activo se usa después de
+  OpenRouter y antes del simulador. Solo se conecta a `127.0.0.1:11434`.
+- **Estilos reorganizados** en `src/renderer/src/estilos/` (index, tokens, base, app, cuaderno, modulos, estudio);
+  se quitaron reglas muertas y los colores de error ahora siguen el tema.
+- **Pruebas**: `tests/v22.test.ts` (estrategias, rango de páginas, importar/exportar, evaluación de respuestas abiertas).
+
+## Novedades de la v2.1
+
+- **Perfil con cuenta (Supabase Auth)**: registro e inicio de sesión con correo, dispositivos vinculados,
+  sincronización, cuadernos de la nube (descargar/restaurar) y cierre de sesión. Los tokens se cifran con
+  `safeStorage` y nunca llegan a la interfaz. Cada cuaderno tiene su interruptor «Respaldar en la nube».
+  Sin cuenta, la app sigue funcionando como en la v1.2 (respaldo por `x-device-id`).
+  El campo de contraseña tiene el botón **ver/ocultar**.
+- **¿Olvidaste tu contraseña?**: la app pide a Supabase el correo de recuperación; el usuario pega en la app el
+  enlace del correo (clic derecho → copiar dirección, sin abrirlo) o el código, y elige su nueva contraseña.
+  No hace falta configurar *Redirect URLs*. Para mandar un código en lugar del enlace, agrega `{{ .Token }}` a la
+  plantilla *Reset Password* (Authentication → Emails).
+- **Diseño modular**: Kárdex, Fuentes, Estudio y **Asistente** (ahora módulo propio, se pliega con Ctrl J) se
+  reordenan arrastrando su asa (o con ← → sobre ella); el orden se guarda. «Restaurar diseño original» en la barra de título y en la paleta (Ctrl K).
+- **Estado del sistema**: la barra de estado se cambió por una píldora en la barra de título que abre un panel
+  (IA, almacenamiento, nube y eventos recientes).
+- **Tutorial interactivo**: aparece la primera vez; se repite desde la barra de título o la paleta.
+- **Agregar fuentes**: arrastrar desde el Explorador (con validación de tipo y tamaño), elegir en el equipo o
+  pegar texto; como fuente principal (.txt, .md, .pdf, 50 MB) o PDF de contexto (máx. 5, 10 MB c/u, 20 MB total).
+- **Configuración → Almacenamiento**: cambiar la carpeta de cuadernos copiando los actuales o empezando vacía.
+  ⚠️ Una carpeta distinta de `~/.documentor/cuadernos` deja de compartirse con la v1.2.
+- **Configuración → Modelo de IA**: Automático o un modelo fijo del catálogo gratuito de OpenRouter (solo `:free`
+  con precio 0, caché de 24 h); si falla, se usan los automáticos y al final el simulador local.
+
+### Base de datos (una sola vez, la ejecuta un Owner)
+
+1. Respalda el proyecto en Supabase (Database → Backups) o exporta las tablas.
+2. Abre **SQL Editor** y ejecuta `supabase/schema_v2.1.sql` completo. Es aditivo e idempotente: no borra ni
+   renombra nada de la v1.2, así que la versión Java sigue funcionando.
+3. En **Authentication → Providers** deja activo *Email* con «Confirm email». En **URL Configuration** revisa
+   el *Site URL*. Las instrucciones completas y la reversión están en los comentarios del propio SQL.
+
+Si la base aún no tiene el esquema v2.1, la app lo detecta y respalda con el formato de la v1.2.
+
+## Credenciales (nunca en el código)
+
+| Qué | Cómo se configura | Dónde queda |
+|---|---|---|
+| API key de OpenRouter | Configuración → OpenRouter, o variable `OPENROUTER_API_KEY` | Cifrada con `safeStorage` (DPAPI de Windows) en `%APPDATA%\DocuMentor\config.json` |
+| Supabase | **Integrado al compilar**: `electron.vite.config.ts` toma `SUPABASE_URL` y `SUPABASE_ANON_KEY` (variables o `.env.local`) o, si no existen, `supabase.url` y `supabase.anon.key` del `documentor.properties` de la carpeta del proyecto Java | Dentro de la app compilada; el usuario no configura nada. `DOCUMENTOR_SIN_NUBE=1` lo apaga en las pruebas |
+
+La clave guardada desde la app tiene prioridad sobre la variable de entorno (igual que en la v1.2).
+La interfaz nunca recibe una clave completa: solo una versión enmascarada.
+
+## Estructura
+
+```
+src/
+├── main/                 proceso principal (Node): todo lo que toca archivos, red y credenciales
+│   ├── index.ts          ventana (titleBarOverlay, sandbox, contextIsolation)
+│   ├── ipc.ts            canales IPC con validación de entradas
+│   ├── configuracion.ts  preferencias y secretos
+│   ├── cuadernos.ts      almacén JSON compatible con la v1.2 (escritura atómica)
+│   ├── documentos.ts     lectura TXT/PDF (pdf.js vía unpdf) y PDF de contexto
+│   ├── exportacion.ts    TXT/CSV, HTML/PDF de infografía, PNG del mapa
+│   ├── ai/               OpenRouter (solo :free), catálogo de modelos, enrutador, simulador, agente
+│   ├── almacen.ts        carpeta de cuadernos y migración
+│   ├── sistema.ts        registro de eventos y latencia para «Estado del sistema»
+│   └── nube/             Supabase: auth.ts (cuentas) y sincronizador.ts (PostgREST + RLS)
+├── preload/              puente seguro (contextBridge → window.documentor)
+├── shared/               tipos y reglas del dominio (límites, formato de cuaderno, mapa, infografía)
+└── renderer/             interfaz React (sin acceso a Node)
+```
+
+## Qué se migró de la v1.2
+
+| v1.2 (Java) | v2 (TypeScript) |
+|---|---|
+| `CuadernoEstudio`, `ConvertidorCuaderno`, `AlmacenLocalJson` | `shared/material.ts`, `main/cuadernos.ts` (mismo formato) |
+| `LectorDocumentos`, `ExtractorPdfBasico`, `ArchivoContexto` | `main/documentos.ts` (pdf.js también lee PDF con fuentes CID) |
+| `LimitesGeneracion` | `shared/material.ts` (1 por cada 20 palabras, máx. 25) |
+| `ClienteOpenRouter`, `GeneradorOpenRouter`, `EnrutadorModelos`, `AgenteEstudio` | `main/ai/*` (mismos prompts; plugin `file-parser` con motor `cloudflare-ai`) |
+| `SimuladorIA` | `main/ai/simulador.ts` (mismas reglas) |
+| `ClienteSupabase`, `SincronizadorNube` | `main/nube/sincronizador.ts` (mismas tablas y RLS) |
+| `ExportadorMaterial` | `main/exportacion.ts` (+ PDF de la infografía) |
+| `SwingWorker` | Promesas asíncronas en el proceso principal: la interfaz nunca se bloquea |
+
+## Interfaz (diseño tipo NotebookLM)
+
+- **Kárdex** (cuadernos): barra lateral que se pliega a una franja de iconos con el botón superior o **Ctrl B**.
+- **Fuentes**: panel a la izquierda del estudio que se abre y se cierra con el botón **Fuentes** del estudio o **Ctrl Mayús F**.
+- **Estudio**: Flashcards, Examen, Mapa mental e Infografía como mosaicos de color.
+- Apariencia **Claro / Oscuro** en Configuración (o el botón de sol y luna).
+
+> Sin las claves de Supabase al compilar, la app funciona igual y guarda los cuadernos solo en el equipo.
+> La clave anónima de Supabase es pública por diseño: la protección de los datos depende de las reglas RLS.
+
+## Seguridad
+
+- `contextIsolation`, `sandbox` y sin `nodeIntegration` en la interfaz; CSP estricta en producción.
+- La interfaz solo puede leer archivos que el usuario eligió en un diálogo, arrastró a la ventana o que ya estaban
+  en un cuaderno guardado.
+- Solo se llama a modelos gratuitos: cualquier otro se bloquea en `main/ai/openrouter.ts`.
+- La sesión de Supabase (access/refresh token) se guarda cifrada; la interfaz solo recibe nombre y correo.
+- Enlaces externos se abren en el navegador del sistema; la ventana no navega a otras páginas.

@@ -1,0 +1,220 @@
+// Recorrido de la v2.1 en la app real (perfil temporal, sin nube, sin API key):
+// tutorial de primer uso, Estado del Sistema, Perfil, Agregar fuentes (validación, contexto y texto),
+// layout reordenable (arrastre, teclado y restaurar), Configuración > Almacenamiento e IA.
+// Uso: node tests/e2e/v21.mjs <carpeta-capturas>
+import { chromium } from 'playwright-core'
+import { spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const perfil = mkdtempSync(join(tmpdir(), 'documentor-v21-'))
+const salida = process.argv[2] ?? join(perfil, 'capturas')
+mkdirSync(salida, { recursive: true })
+const env = { ...process.env, DOCUMENTOR_PERFIL: perfil, OPENROUTER_API_KEY: '', SUPABASE_URL: '', SUPABASE_ANON_KEY: '', DOCUMENTOR_SIN_NUBE: '1' }
+const exe = process.env.DM_EXE ?? 'node_modules/electron/dist/electron.exe'
+const proceso = spawn(exe, [...(process.env.DM_EXE ? [] : ['.']), '--remote-debugging-port=9334'], { env, stdio: 'ignore' })
+const resultado = { pasos: [], errores: [] }
+const ok = (paso, detalle = true) => { resultado.pasos.push({ paso, detalle }); }
+const fallo = (msg) => { throw new Error(msg) }
+
+let navegador
+for (let i = 0; i < 40 && !navegador; i++) {
+  await new Promise((r) => setTimeout(r, 500))
+  navegador = await chromium.connectOverCDP('http://127.0.0.1:9334').catch(() => null)
+}
+let w
+for (let i = 0; i < 40 && !w; i++) {
+  w = navegador.contexts()[0]?.pages().find((p) => !p.url().startsWith('devtools'))
+  if (!w) await new Promise((r) => setTimeout(r, 250))
+}
+await w.setViewportSize({ width: 1440, height: 860 }).catch(() => {})
+const foto = (n) => w.screenshot({ path: join(salida, `${n}.png`) })
+w.on('pageerror', (e) => resultado.errores.push(e.message))
+w.on('console', (m) => m.type() === 'error' && resultado.errores.push(m.text()))
+
+// Archivos de prueba en el perfil temporal
+const archivos = join(perfil, 'archivos')
+mkdirSync(archivos)
+writeFileSync(join(archivos, 'apuntes.md'), '# Requisitos\n\nUn requisito funcional describe un servicio que el sistema debe ofrecer. ' +
+  'Un requisito no funcional describe una restricción de calidad como el rendimiento o la seguridad. La validación revisa que los requisitos sean correctos.\n')
+writeFileSync(join(archivos, 'tarea.docx'), 'no soportado')
+const pdfOrigen = ['../../contexto/rubrica', '../../../contexto/rubrica'].map((d) => join(process.cwd(), d)).find((d) => existsSync(d))
+let pdf = null
+if (pdfOrigen) {
+  const n = readdirSync(pdfOrigen).find((f) => f.endsWith('.pdf'))
+  if (n) { pdf = join(archivos, 'contexto.pdf'); copyFileSync(join(pdfOrigen, n), pdf) }
+}
+
+try {
+  // 1. Tutorial de primer uso
+  await w.waitForSelector('.welcome')
+  await w.waitForSelector('.tour-tarjeta', { timeout: 6000 })
+  await foto('01-tutorial-paso1')
+  const titulos = []
+  for (let i = 0; i < 6; i++) {
+    titulos.push(await w.locator('#tour-titulo').innerText())
+    if (i === 2) await foto('02-tutorial-agregar-fuentes')
+    await w.locator('.tour-tarjeta .btn.primary').click()
+    await w.waitForTimeout(120)
+  }
+  if (await w.locator('.tour').count()) fallo('El tutorial no se cerró al terminar')
+  ok('tutorial', titulos)
+
+  // 2. Estado del sistema (sin barra inferior)
+  if (await w.locator('footer.status').count()) fallo('La barra de estado inferior sigue presente')
+  await w.locator('.pildora-estado').click()
+  await w.waitForSelector('.bento')
+  const tarjetas = await w.locator('.bento-card h3').allInnerTexts()
+  await foto('03-estado-sistema')
+  if (tarjetas.length !== 4) fallo(`Bento con ${tarjetas.length} tarjetas`)
+  ok('estado', { tarjetas, almacen: await w.locator('.bc-disco .bento-grande').innerText() })
+  await w.keyboard.press('Escape')
+
+  // 3. Perfil sin nube
+  await w.locator('.perfil-btn').click()
+  await w.waitForSelector('dialog[open] .ajuste')
+  ok('perfil-sin-nube', await w.locator('dialog[open] .ajuste-nota').first().innerText())
+  await w.keyboard.press('Escape')
+
+  // 4. Agregar fuentes: validación real en el proceso principal
+  await w.locator('.tb-agregar').click()
+  await w.waitForSelector('.af-destino')
+  await foto('04-agregar-fuentes')
+  const revision = await w.evaluate(async (rutas) => window.documentor.documentos.validar(rutas, 'principal', []),
+    [join(archivos, 'tarea.docx'), join(archivos, 'apuntes.md')])
+  if (!revision.ok || revision.valor[0].ok || !revision.valor[1].ok) fallo(`Validación inesperada: ${JSON.stringify(revision)}`)
+  ok('validacion', revision.valor.map((r) => `${r.nombre}: ${r.ok ? 'ok' : r.motivo}`))
+  // Soltar archivos «sintéticos» (sin ruta real) debe avisar, no fallar
+  await w.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['hola'], 'falso.txt', { type: 'text/plain' }))
+    const zona = document.querySelector('.af-drop')
+    zona.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await w.waitForTimeout(300)
+  // Pegar texto como fuente principal
+  await w.getByRole('tab', { name: 'Pegar texto' }).click()
+  await w.locator('dialog[open] textarea').fill('El ciclo de vida del software incluye análisis, diseño, implementación, pruebas y mantenimiento. ' +
+    'Cada fase produce artefactos que se revisan antes de continuar con la siguiente etapa del proyecto.')
+  await w.getByRole('button', { name: 'Usar este texto' }).click()
+  await w.waitForSelector('.doc-text')
+  ok('texto-pegado', await w.locator('.doc-chip .name').innerText())
+  // Fuente .md por el mismo camino que el arrastre (leerArrastrado) y PDF de contexto
+  const md = await w.evaluate(async (r) => window.documentor.documentos.leerArrastrado(r), join(archivos, 'apuntes.md'))
+  if (!md.ok || !md.valor.texto.includes('requisito funcional')) fallo('No se leyó el .md')
+  ok('lee-md', md.valor.nombre)
+  if (pdf) {
+    const ctx = await w.evaluate(async (r) => window.documentor.documentos.contextoDesdeRuta(r), pdf)
+    if (!ctx.ok) fallo(`PDF de contexto: ${ctx.error}`)
+    ok('contexto-pdf', `${ctx.valor.nombre} · ${ctx.valor.palabrasLegibles ?? 'solo en línea'} palabras`)
+  }
+  // Al cerrar el tutorial no vuelve a abrirse
+  if (await w.evaluate(() => window.documentor.app.tutorialVisto()) !== true) fallo('tutorialVisto no quedó guardado')
+
+  // 5. Layout: arrastrar Estudio antes del Kárdex
+  const ordenDe = () => w.evaluate(() => ['kardex', 'fuentes', 'estudio', 'asistente'].map((m) => [m, getComputedStyle(document.querySelector(`[data-modulo="${m}"]`)).order]))
+  ok('layout-inicial', await ordenDe())
+  await w.evaluate(() => {
+    const dt = new DataTransfer()
+    const asa = document.querySelector('[data-modulo="estudio"] .asa-modulo')
+    const destino = document.querySelector('[data-modulo="kardex"]')
+    const r = destino.getBoundingClientRect()
+    asa.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }))
+    destino.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 50 }))
+  })
+  await w.waitForTimeout(100)
+  await foto('05-layout-arrastrando')
+  await w.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.setData('application/x-documentor-modulo', 'estudio')
+    const destino = document.querySelector('[data-modulo="kardex"]')
+    const r = destino.getBoundingClientRect()
+    destino.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 50 }))
+    destino.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 50 }))
+    document.querySelector('[data-modulo="estudio"] .asa-modulo').dispatchEvent(new DragEvent('dragend', { bubbles: true }))
+  })
+  await w.waitForTimeout(300)
+  const tras = await ordenDe()
+  if (tras.find(([m]) => m === 'estudio')[1] !== '0') fallo(`Estudio no quedó primero: ${JSON.stringify(tras)}`)
+  await foto('06-layout-estudio-primero')
+  ok('layout-arrastre', tras)
+  // Teclado: asa de Fuentes + flecha izquierda
+  await w.locator('[data-modulo="fuentes"] .asa-modulo').focus()
+  await w.keyboard.press('ArrowLeft')
+  await w.waitForTimeout(200)
+  ok('layout-teclado', await ordenDe())
+  // Persistencia: el orden quedó en las preferencias
+  ok('layout-guardado', (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos)
+  await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
+  await w.waitForTimeout(300)
+  const restaurado = await ordenDe()
+  if (restaurado.map(([, o]) => o).join() !== '0,1,2,3') fallo(`No se restauró: ${JSON.stringify(restaurado)}`)
+  ok('layout-restaurado', restaurado)
+
+  // 6. Configuración > Almacenamiento: cambio de carpeta (migrar) dentro del perfil temporal
+  await w.keyboard.press('Control+,')
+  await w.waitForSelector('dialog[open] .ajuste')
+  await w.getByRole('heading', { name: 'Almacenamiento' }).scrollIntoViewIfNeeded()
+  await foto('07-config-almacenamiento')
+  const nueva = join(perfil, 'otra-carpeta')
+  const cambio = await w.evaluate(async (r) => window.documentor.almacen.cambiarCarpeta(r, 'migrar'), nueva)
+  if (!cambio.ok || cambio.valor.copiados < 1 || cambio.valor.info.carpeta !== nueva) fallo(`Cambio de carpeta: ${JSON.stringify(cambio)}`)
+  ok('carpeta-migrada', { copiados: cambio.valor.copiados, cuadernos: cambio.valor.info.cuadernos, predeterminada: cambio.valor.info.predeterminada })
+  const regreso = await w.evaluate(async () => window.documentor.almacen.cambiarCarpeta(null, 'limpio'))
+  if (!regreso.ok || !regreso.valor.info.predeterminada) fallo('No volvió a la carpeta original')
+  ok('carpeta-original', regreso.valor.info.cuadernos)
+
+  // 7. Configuración > IA: modo fijo con el catálogo gratuito
+  await w.getByRole('radio', { name: 'Modelo fijo' }).click()
+  await w.waitForFunction(() => (document.querySelector('dialog[open] select.entrada')?.options.length ?? 0) > 1, null, { timeout: 25000 }).catch(() => {})
+  const opciones = await w.locator('dialog[open] select.entrada option').allInnerTexts()
+  await w.getByRole('heading', { name: 'Modelo de IA' }).scrollIntoViewIfNeeded()
+  await foto('08-config-ia')
+  const catalogo = await w.evaluate(() => window.documentor.ia.catalogo())
+  if (catalogo.modelos.some((m) => !m.id.endsWith(':free'))) fallo('El catálogo incluyó un modelo de pago')
+  ok('catalogo', { modelos: catalogo.modelos.length, origen: catalogo.origen, aviso: catalogo.aviso, opcionesEnLista: opciones.length - 1 })
+  if (catalogo.modelos.length) {
+    await w.locator('dialog[open] select.entrada').selectOption(catalogo.modelos[0].id)
+    await w.waitForTimeout(300)
+    ok('modelo-fijo', (await w.evaluate(() => window.documentor.preferencias.obtener())).modeloPreferido)
+    await w.getByRole('radio', { name: 'Automático (recomendado)' }).click()
+    await w.waitForTimeout(300)
+    ok('modo-auto', (await w.evaluate(() => window.documentor.preferencias.obtener())).modeloPreferido)
+  }
+  await w.keyboard.press('Escape')
+
+  // 8. Paleta: comandos nuevos
+  await w.keyboard.press('Control+k')
+  await w.locator('.palette input').fill('tutorial')
+  ok('paleta', await w.locator('.palette li[role="option"]').allInnerTexts())
+  await w.keyboard.press('Enter')
+  await w.waitForSelector('.tour-tarjeta')
+  await w.waitForTimeout(250)
+  await foto('09-tutorial-desde-paleta')
+  await w.keyboard.press('Escape')
+
+  // 9. Modo oscuro de los modales nuevos
+  // (la app bloquea las navegaciones, así que no se recarga: se usa el botón de modo oscuro)
+  await w.getByRole('button', { name: 'Cambiar a modo oscuro' }).click()
+  await w.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await w.locator('.pildora-estado').click()
+  await w.waitForSelector('.bento')
+  await foto('10-estado-oscuro')
+  await w.keyboard.press('Escape')
+  await w.locator('.tb-agregar').click()
+  await w.waitForSelector('.af-destino')
+  await w.getByRole('radio', { name: /PDF de contexto/ }).click()
+  await foto('11-agregar-contexto-oscuro')
+  await w.keyboard.press('Escape')
+  resultado.ok = true
+} catch (e) {
+  resultado.ok = false
+  resultado.fallo = e.message
+  await foto('zz-fallo').catch(() => {})
+} finally {
+  resultado.capturas = salida
+  console.log(JSON.stringify(resultado, null, 1))
+  await navegador?.close().catch(() => {})
+  proceso.kill()
+}
