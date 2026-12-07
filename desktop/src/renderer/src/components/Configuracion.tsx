@@ -238,8 +238,11 @@ function SeccionOllama() {
   return (
     <section className="ajuste">
       <h3><Tile color="c-teal"><Cpu size={15} /></Tile>Modelos locales (Ollama)</h3>
-      <label className="interruptor">
-        <input type="checkbox" checked={activo} onChange={alternar} />
+      <label className="ollama-interruptor">
+        <span className="interruptor">
+          <input type="checkbox" role="switch" checked={activo} onChange={alternar} />
+          <span aria-hidden="true" />
+        </span>
         <span>Usar Ollama en este equipo <small>(opcional, sin Internet)</small></span>
       </label>
       {activo && (

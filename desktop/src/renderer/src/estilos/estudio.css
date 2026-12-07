@@ -120,6 +120,10 @@ kbd.tecla {
 .af-paginas-acciones { display: flex; justify-content: flex-end; gap: 8px; }
 .af-importar { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; color: var(--n8); font-size: 12.5px; }
 
+/* ---------- Configuración: interruptor de Ollama ---------- */
+.ollama-interruptor { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; cursor: pointer; color: var(--n9); font-size: 13.5px; }
+.ollama-interruptor small { color: var(--n7); font-size: 12px; }
+
 /* ---------- Kárdex: importar ---------- */
 .k-importar {
   display: flex; align-items: center; gap: 8px; margin: -4px 12px 8px; padding: 6px 10px; border-radius: 10px;

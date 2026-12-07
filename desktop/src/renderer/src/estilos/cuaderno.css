@@ -311,7 +311,7 @@ kbd { background: var(--n2); border-color: var(--line); color: var(--n8); }
 .diag-titulo svg { flex: none; margin-top: 2px; }
 
 /* ---------- Kárdex y Asistente ---------- */
-.kardex:not(.plegado) .k-list { flex: 1 1 auto; min-height: 56px; }
+.kardex:not(.plegado) .k-list { flex: 1 1 auto; min-height: 56px; align-content: start; } /* sin estirar filas: con 2 cuadernos quedaban separados */
 .kardex:not(.plegado) .k-empty { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .btn.sm { height: 28px; padding: 0 11px; font-size: calc(12.5px * var(--scale)); gap: 6px; }
 
