@@ -7,7 +7,7 @@ import { PildoraEstado } from './EstadoSistema'
 import { BotonPerfil } from './Perfil'
 
 /** Versión de respaldo si el proceso principal aún no la informó (se mantiene igual a package.json). */
-export const VERSION_APP = '2.2.0'
+export const VERSION_APP = '2.2.1'
 
 export function BarraTitulo() {
   const cuaderno = useApp((s) => s.cuaderno)

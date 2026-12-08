@@ -30,7 +30,31 @@ node tests/e2e/v21.mjs "$env:TEMP\documentor-v21"     # perfil, layout, estado, 
 node tests/e2e/cuenta.mjs "$env:TEMP\documentor-cuenta" # asistente movible, ver contraseña y recuperación (Supabase simulado en 127.0.0.1)
 node tests/e2e/v22.mjs "$env:TEMP\documentor-v22" tests/e2e/ejemplo_requisitos.txt # preset, V/F y abierta, atajos, Mi Progreso, temas
 node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e importar cuaderno (diálogos simulados)
+node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.txt # resumen y preguntas con el simulador local, interruptor de Ollama (DM_MATERIAL=1 genera material antes)
 ```
+
+## Correcciones de la v2.2.1
+
+- **Resumen del Asistente sin pantalla en blanco**: cada módulo (Kárdex, Fuentes, Estudio y Asistente) tiene un límite de
+  errores (`components/LimiteError.tsx`). Si algo falla al dibujarlo, ese módulo muestra «No se pudo mostrar…» con
+  **Reintentar** y el resto de la ventana sigue funcionando; antes se desmontaba toda la app y quedaba solo el color del
+  tema. El panel de resumen y el chat validan los datos guardados antes de dibujarlos.
+- **Interruptor de Ollama**: ahora es una fila de ajustes (texto a la izquierda, interruptor a la derecha); el modelo y
+  «Detectar» van debajo y el estado se muestra dentro de la sección (los avisos flotantes quedaban detrás de la ventana
+  de Configuración).
+- **Simulador local mejorado** (`main/ai/analisis.ts`, usado por `simulador.ts` y `fuentes.ts`):
+  - reconoce definiciones con «es», «consiste en», «ocurre cuando», «permite», «sirve para», aposiciones
+    («El interbloqueo, o deadlock, es…»), verbos de acción («La mitocondria produce…») y términos técnicos
+    («doInBackground, que…»); listas en bloque, bajo un subtítulo y en línea («cinco estados: nuevo, ejecutable…»);
+  - preguntas redactadas como preguntas reales («¿De qué cuatro actividades principales consta…?») y menos
+    «Completa: ____» (solo con palabras que valen la pena, nunca el título ni verbos);
+  - distractores con la misma forma que la respuesta, tomados del propio texto; «Todas/Ninguna de las anteriores»
+    solo como último recurso; en listas largas pregunta cuál elemento forma parte de la lista;
+  - mapa mental sin «Elemento 1 de 3»; infografía con cifras con unidad («100 ms»), etiquetas completas y conclusión
+    tomada del texto («Por eso…»);
+  - resumen local con un párrafo de prosa (sin viñetas ni oraciones sueltas) e ideas «Término: explicación»; en el
+    chat, la respuesta directa va primero y el término se muestra en negritas; título sugerido a partir del tema.
+- **Pruebas**: `tests/simulador.test.ts` (texto de hilos en `tests/datos/hilos.txt`) y e2e `tests/e2e/asistente.mjs`.
 
 ## Novedades de la v2.2
 

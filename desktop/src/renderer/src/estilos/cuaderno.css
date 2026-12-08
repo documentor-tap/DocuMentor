@@ -450,3 +450,23 @@ kbd { background: var(--n2); border-color: var(--line); color: var(--n8); }
 .examen-repaso { font-style: normal; font-weight: 600; margin-right: 8px; padding: 2px 8px; border-radius: 999px; background: var(--t-violet-bg); color: var(--t-violet-tx); font-family: var(--font-ui, inherit); }
 /* La tarjeta cede altura al filtro y a la fila de calificación: todo cabe sin desplazarse. */
 .card-wrap { height: min(400px, calc(100% - 150px)); }
+
+/* v2.2.1 · texto con formato del asistente (términos en negritas, viñetas con sangría) */
+.as-linea { display: block; }
+.as-linea.as-vineta { position: relative; padding-left: 14px; margin-top: 3px; }
+.as-linea.as-vineta::before { content: '•'; position: absolute; left: 2px; color: var(--accent); }
+.as-linea.as-espacio { height: 6px; }
+.as-linea .as-subtitulo { display: block; margin-top: 2px; font-size: .92em; color: var(--n8); }
+.as-burbuja strong, .as-resumen strong { font-weight: 650; color: var(--n10); }
+.as-msg.asistente .as-burbuja { white-space: normal; }
+
+.as-resumen ul { list-style: disc; }
+.as-resumen li::marker { color: var(--accent); }
+
+/* Límite de errores de un módulo */
+.limite-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 18px; text-align: center;
+  min-width: 240px; color: var(--n9); }
+.limite-error svg { color: var(--warn, #d97706); }
+.limite-error h2 { margin: 0; font-size: calc(15px * var(--scale)); }
+.limite-error p { margin: 0; font-size: calc(12.5px * var(--scale)); color: var(--n7); max-width: 34ch; }
+.limite-error code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--n7); }

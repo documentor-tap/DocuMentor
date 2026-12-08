@@ -15,6 +15,7 @@ import { Perfil } from './components/Perfil'
 import { ModalAgregarFuentes } from './components/ModalAgregarFuentes'
 import { TutorialInteractivo } from './components/TutorialInteractivo'
 import { Estadisticas } from './components/Estadisticas'
+import { LimiteError } from './components/LimiteError'
 
 export function App() {
   const listo = useApp((s) => s.listo)
@@ -73,12 +74,17 @@ export function App() {
     <div className="app">
       <BarraTitulo />
       <div className={`main ${ampliado ? 'ampliado' : ''}`}>
-        {!ampliado && <Kardex />}
+        {!ampliado && <LimiteError nombre="el kárdex"><Kardex /></LimiteError>}
         {!listo ? null : sinCuadernos ? <Bienvenida /> : cuaderno ? (
           <>
-            {!ampliado && fuentesAbiertas && <Fuentes />}
-            <Estudio />
-            {!ampliado && <Asistente />}
+            {!ampliado && fuentesAbiertas && <LimiteError nombre="las fuentes" key={`f-${cuaderno.id}`}><Fuentes /></LimiteError>}
+            <LimiteError nombre="el área de estudio" key={`e-${cuaderno.id}`}><Estudio /></LimiteError>
+            {!ampliado && (
+              <LimiteError nombre="el asistente" key={`a-${cuaderno.id}`} className="asistente abierto"
+                alReintentar={() => useApp.getState().set({ consultaAsistente: null, tituloSugerido: null })}>
+                <Asistente />
+              </LimiteError>
+            )}
           </>
         ) : (
           <section className="welcome sin-seleccion"><div className="w-inner"><h1>Elige un cuaderno</h1><p className="lead">Selecciona un cuaderno del kárdex o crea uno nuevo con Ctrl N.</p></div></section>
