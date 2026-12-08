@@ -13,6 +13,8 @@ interface Props {
   /** Acción extra al reintentar (por ejemplo, limpiar un estado que provocó el error). */
   alReintentar?: () => void
   className?: string
+  /** Para ventanas y paneles globales (Configuración, Perfil, paleta…): el aviso flota sobre la app. */
+  flotante?: boolean
 }
 
 interface Estado { error: Error | null }
@@ -35,6 +37,15 @@ export class LimiteError extends Component<Props, Estado> {
 
   render() {
     if (!this.state.error) return this.props.children
+    if (this.props.flotante) return (
+      <div className="limite-error limite-flotante" role="alert">
+        <AlertTriangle size={20} aria-hidden="true" />
+        <h2>No se pudo mostrar {this.props.nombre}</h2>
+        <p>Tu cuaderno no se perdió.</p>
+        <code title={this.state.error.message}>{this.state.error.message}</code>
+        <button className="btn primary sm" onClick={this.reintentar}><RotateCcw size={14} />Cerrar aviso</button>
+      </div>
+    )
     return (
       <section className={`col limite-error ${this.props.className ?? ''}`} role="alert">
         <AlertTriangle size={22} aria-hidden="true" />
