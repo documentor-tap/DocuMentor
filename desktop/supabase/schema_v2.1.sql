@@ -268,6 +268,32 @@ grant execute on function public.documentor_device_id()                  to anon
 grant execute on function public.documentor_dispositivo_vinculado(uuid)  to anon, authenticated;
 grant execute on function public.documentor_puede(uuid, text)            to anon, authenticated;
 
+-- ---------------------------------------------------------------------
+-- 7. Vista de consulta (v2.2.1): progreso por cuaderno respaldado
+--    security_invoker = on → la vista respeta las políticas RLS de quien consulta,
+--    así cada cuenta (o equipo) solo ve sus propios cuadernos.
+-- ---------------------------------------------------------------------
+create or replace view public.vista_progreso_cuadernos
+with (security_invoker = on) as
+select c.id                                   as cuaderno_id,
+       c.titulo,
+       c.clave_materia,
+       c.user_id,
+       c.device_id,
+       coalesce((c.resumen_meta ->> 'flashcards')::int, 0) as flashcards,
+       coalesce((c.resumen_meta ->> 'preguntas')::int, 0)  as preguntas,
+       count(h.id)                            as intentos,
+       round(avg(coalesce(h.calificacion, h.porcentaje)), 2) as promedio,
+       max(coalesce(h.calificacion, h.porcentaje))           as mejor_calificacion,
+       max(coalesce(h.fecha, h.fecha_intento))               as ultimo_intento,
+       c.actualizado_en
+from public.cuadernos_respaldo c
+left join public.historial_examenes h on h.cuaderno_id = c.id
+where not c.eliminado
+group by c.id;
+
+grant select on public.vista_progreso_cuadernos to anon, authenticated;
+
 -- =====================================================================
 --  GUÍA DE CONFIGURACIÓN DE SUPABASE AUTH (una sola vez, en el Dashboard)
 -- =====================================================================
