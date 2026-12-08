@@ -1,60 +1,38 @@
 /**
- * Simulador local (porta SimuladorIA de la v1.2): genera material sin Internet ni API key
- * a partir de reglas sobre el texto (listas, definiciones, causas, cifras y palabras clave).
+ * Simulador local: genera material sin Internet ni API key a partir del análisis de `analisis.ts`
+ * (listas, definiciones, causas, cifras y, si no hay nada mejor, términos clave).
+ * v2.2.1: preguntas redactadas como preguntas reales, distractores con la misma forma que la respuesta,
+ * mapa e infografía con etiquetas limpias (sin «Elemento 1 de 3» ni oraciones cortadas).
  */
 import type { Dificultad, EstiloPedagogico, Flashcard, Infografia, MapaMental, PresetEstudio, PreguntaExamen, Rama, Subrama, TipoReactivo } from '@shared/tipos'
 import { justificacionDesdeTexto } from './fuentes'
-import { MAXIMO_ABSOLUTO, MAXIMO_SUBRAMAS, NUMERO_OPCIONES, OPCIONES_VF, contarPalabras, mapaDesdeJson, infografiaDesdeJson } from '@shared/material'
+import { MAXIMO_SUBRAMAS, NUMERO_OPCIONES, OPCIONES_VF, contarPalabras, mapaDesdeJson, infografiaDesdeJson } from '@shared/material'
 import { normalizarPreset, repartirReactivos } from '@shared/preset'
 import { conceptosClaveDe } from '@shared/evaluacion'
+import {
+  type Analisis, type Concepto, type FormaDefinicion, type TipoConcepto,
+  analizarTexto, asegurarPunto, capitalizar, esAnaforica, esTecnico, ideaDe, mayusculaInicial, minusculaInicial, quitarPuntuacionFinal, recortarFrase
+} from './analisis'
 
-type TipoConcepto = 'LISTA' | 'ORDEN' | 'CAUSA' | 'DEFINICION' | 'NUMERO' | 'CLAVE'
-
-interface Concepto {
-  tipo: TipoConcepto
-  pregunta: string
-  respuesta: string
-  elementos: string[]
-  tema: string
+const CAUSAS_GENERICAS = ['Porque es el paso más rápido de completar.', 'Porque reemplaza a todas las demás etapas del proceso.',
+  'Porque solo es un requisito administrativo sin impacto real.', 'Porque así se evita tener que documentar el trabajo.',
+  'Porque elimina la necesidad de hacer pruebas.', 'Porque únicamente afecta la apariencia del resultado final.']
+const GENERICAS: Record<FormaDefinicion, string[]> = {
+  es: ['Una actividad opcional que se hace solo al final del proyecto.', 'Un elemento decorativo sin efecto en el resultado.',
+    'Una herramienta exclusiva para el diseño visual.', 'Un trámite administrativo independiente del contenido.',
+    'Un sinónimo informal que no tiene un significado técnico.'],
+  hace: ['Solo cambia la apariencia de la interfaz.', 'Borra los datos temporales al cerrar el programa.',
+    'Detiene todos los procesos del sistema.', 'Convierte el texto a mayúsculas.'],
+  cuando: ['Cuando el programa termina sin errores.', 'Cuando el usuario cierra la aplicación.',
+    'Cuando no hay datos que procesar.', 'Cuando se reinicia el equipo.'],
+  permite: ['Permite cambiar solo la apariencia del resultado.', 'Permite omitir todas las validaciones.',
+    'Permite trabajar sin ningún tipo de configuración.', 'Permite eliminar la documentación del proyecto.'],
+  para: ['Para dar formato visual al documento.', 'Para reemplazar todas las demás etapas.',
+    'Para registrar datos administrativos.', 'Para reducir el tamaño de los archivos.']
 }
-
-interface Analisis { conceptos: Concepto[]; vocabulario: string[] }
-
-const LONGITUD_MINIMA = 20
-const LONGITUD_MAXIMA = 400
-const ELEMENTO_LISTA = /^\s*(?:\d{1,2}\s*[.)\-]|[a-zA-Z][.)]|[-•*·▪●–])\s+(.+)$/u
-const INTRO_LISTA = /^(.+?)\s+(consta de|se compone de|está formad[oa] por|incluye|comprende|tiene|se divide en|abarca|son)(?:\s+(.*?))?\s*:$/iu
-const DEFINICION = /^(.{3,70}?)\s+(se define como|consiste en|se refiere a|es|son)\s+(.{8,})$/iu
-const NUMERO = /(?<![\p{L}\d])(\d+(?:[.,]\d+)?)(\s*%)?(?![\p{L}\d])/u
-const PALABRA = /\p{L}{6,}/gu
-const DIVISOR = /(?<=[.!?…])\s+|\n+/u
-
-const PALABRAS_VACIAS = new Set(['también', 'además', 'porque', 'durante', 'mientras', 'siempre', 'través', 'cuando', 'debido',
-  'pueden', 'embargo', 'existen', 'tienen', 'dentro', 'contra', 'aunque', 'nuestro', 'nuestra', 'entonces', 'después',
-  'cualquier', 'algunos', 'algunas', 'muchos', 'muchas', 'general', 'importante', 'diferentes', 'mediante', 'permite',
-  'permiten', 'manera', 'nuestros', 'aquellos', 'aquellas', 'estos', 'estas', 'siguiente', 'siguientes', 'ejemplo',
-  'respecto', 'acerca', 'solamente', 'únicamente', 'realizar', 'primero', 'segundo', 'tercero', 'cuarto', 'principales',
-  'principal', 'etapa', 'etapas', 'partir', 'cuales', 'cuáles', 'parte', 'veces', 'puede'])
-const SUJETOS_INVALIDOS = new Set(['esto', 'eso', 'esta', 'este', 'ello', 'lo', 'que', 'aquí', 'así', 'también', 'ahora', 'hoy', 'no'])
-const CAUSAS_GENERICAS = ['Porque es el paso más rápido de completar.', 'Porque reemplaza todas las demás etapas del proceso.',
-  'Porque solo es un requisito administrativo sin impacto real.', 'Porque define el lenguaje de programación a usar.',
-  'Porque elimina la necesidad de realizar pruebas.', 'Porque únicamente afecta la apariencia del resultado final.']
-const DEFINICIONES_GENERICAS = ['Una actividad opcional que se realiza solo al final del proyecto.',
-  'Un elemento decorativo sin impacto en el resultado.', 'Una herramienta exclusiva para el diseño visual.',
-  'Un trámite administrativo independiente del contenido.']
-const ELEMENTOS_FICTICIOS = ['Implementación del código', 'Despliegue en producción', 'Diseño de la interfaz',
-  'Gestión de riesgos', 'Pruebas de aceptación', 'Documentación técnica', 'Planificación del presupuesto', 'Capacitación de usuarios']
-const OPCIONES_COMODIN = ['Ninguna de las anteriores', 'Todas las anteriores', 'No se menciona en el documento']
-
-// ------------------------------------------------------------------ utilidades de texto
-
-const limpiarElemento = (e: string) => e.trim().replace(/[.;,]+$/, '').trim()
-const quitarPuntuacionFinal = (t: string) => t.trim().replace(/[\s.,;:!?…]+$/u, '')
-const asegurarPunto = (t: string) => { const s = t.trim(); return !s || '.!?…'.includes(s[s.length - 1]) ? s : s + '.' }
-const mayusculaInicial = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t)
-const minusculaInicial = (t: string) => (t.length < 2 || (t[1] === t[1].toUpperCase() && t[1] !== t[1].toLowerCase()) ? t : t[0].toLowerCase() + t.slice(1))
+const COMODINES = ['Ninguna de las anteriores', 'Todas las anteriores', 'No se menciona en el documento']
 const normalizar = (t: string) => t.trim().toLowerCase().replace(/[.\s]+$/, '')
-const escaparRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const cabezas = (c: Concepto) => (c.items.length ? c.items.map((e) => e.cabeza) : c.elementos)
 
 export class Simulador {
   constructor(private readonly azar: () => number = Math.random) {}
@@ -72,17 +50,17 @@ export class Simulador {
 
   // ---------------------------------------------------------------- API
 
-  /** v2.2: el preset cambia qué conceptos van primero y cómo se redactan las tarjetas. */
+  /** El preset cambia qué conceptos van primero y cómo se redactan las tarjetas. */
   generarFlashcards(texto: string, cantidad: number, preset?: Partial<PresetEstudio> | null): Flashcard[] {
     const p = normalizarPreset(preset)
-    return priorizar(this.analizar(texto).conceptos, p.estilo, p.dificultad).slice(0, Math.max(0, cantidad))
+    return priorizar(analizarTexto(texto).conceptos, p.estilo, p.dificultad).slice(0, Math.max(0, cantidad))
       .map((c) => tarjetaConEstilo(c, p.estilo))
   }
 
-  /** v2.2: reparte la cantidad entre opción múltiple, verdadero/falso y respuesta abierta según el preset. */
+  /** Reparte la cantidad entre opción múltiple, verdadero/falso y respuesta abierta según el preset. */
   generarExamen(texto: string, cantidad: number, preset?: Partial<PresetEstudio> | null): PreguntaExamen[] {
     const p = normalizarPreset(preset)
-    const a = this.analizar(texto)
+    const a = analizarTexto(texto)
     const conceptos = priorizar(a.conceptos, p.estilo, p.dificultad).slice(0, Math.max(0, cantidad))
     const cupo = repartirReactivos(conceptos.length, p.reactivos)
     const rotacion = (['opcion', 'vf', 'abierta'] as TipoReactivo[]).filter((t) => cupo[t] > 0)
@@ -100,10 +78,43 @@ export class Simulador {
     })
   }
 
+  calcularMaximo(texto: string): number {
+    return analizarTexto(texto).conceptos.length
+  }
+
+  // ---------------------------------------------------------------- reactivos
+
   private preguntaOpcion(c: Concepto, a: Analisis, dificultad: Dificultad, texto: string): PreguntaExamen {
-    const correcta = c.tipo === 'LISTA' ? c.elementos.join(', ') : c.respuesta
-    const opciones = this.mezclar([...this.distractores(c, correcta, a, dificultad), correcta])
-    const p: PreguntaExamen = { enunciado: c.pregunta, opciones, correcta: opciones.indexOf(correcta), seleccionada: -1 }
+    let enunciado = c.pregunta
+    let correcta = c.respuesta
+    let falsos: string[]
+    if (c.tipo === 'LISTA') {
+      const lista = cabezas(c)
+      const ajenos = this.ajenosA(c, a)
+      const corta = lista.length <= 5 && lista.join(', ').length <= 170
+      if (corta && (ajenos.length || lista.length >= 3)) {
+        // Lista corta: la opción correcta es la lista completa; cada distractor cambia un elemento por otro del texto
+        // (o, si el texto no tiene otros, deja fuera uno de los elementos).
+        correcta = lista.join(', ')
+        falsos = ajenos.length
+          ? this.mezclar(ajenos).slice(0, 6).map((x, k) => {
+            const copia = [...lista]
+            copia[(k + Math.floor(this.azar() * copia.length)) % copia.length] = x
+            return copia.join(', ')
+          })
+          : this.mezclar(lista.map((_, k) => lista.filter((__, j) => j !== k).join(', ')))
+      } else if (ajenos.length >= NUMERO_OPCIONES - 1) {
+        // Lista larga: se pregunta cuál elemento forma parte de ella (opciones cortas y legibles).
+        enunciado = `¿Cuál de los siguientes forma parte de «${recortarFrase(c.tema, 70)}»?`
+        correcta = lista[Math.floor(this.azar() * lista.length)]
+        falsos = this.mezclar(ajenos)
+      } else {
+        correcta = recortarFrase(lista.join(', '), 160)
+        falsos = []
+      }
+    } else falsos = this.distractores(c, a, dificultad)
+    const opciones = this.mezclar([...completar(falsos, correcta), correcta])
+    const p: PreguntaExamen = { enunciado, opciones, correcta: opciones.indexOf(correcta), seleccionada: -1 }
     const j = justificacionDesdeTexto(texto, p)
     if (j) p.justificacion = j
     return p
@@ -111,14 +122,25 @@ export class Simulador {
 
   /** Afirmación verdadera con el dato de la fuente o falsa con un distractor; la justificación dice el dato real. */
   private preguntaVF(c: Concepto, a: Analisis, dificultad: Dificultad, texto: string): PreguntaExamen | null {
-    const correcta = c.tipo === 'LISTA' ? c.elementos.join(', ') : c.respuesta
-    const falsos = this.distractores(c, correcta, a, dificultad).filter((d) => !OPCIONES_COMODIN.includes(d))
-    const verdadera = !falsos.length || this.azar() < 0.5
-    const afirmacion = afirmar(c, verdadera ? correcta : falsos[0])
+    let verdadera = this.azar() < 0.5
+    let afirmacion: string | null
+    let dato: string
+    if (c.tipo === 'LISTA') {
+      const lista = cabezas(c)
+      const ajenos = this.ajenosA(c, a)
+      if (!ajenos.length) verdadera = true
+      const item = verdadera ? lista[Math.floor(this.azar() * lista.length)] : this.mezclar(ajenos)[0]
+      afirmacion = `Según el texto, «${item}» forma parte de «${recortarFrase(c.tema, 70)}».`
+      dato = lista.join(', ')
+    } else {
+      const falsos = this.distractores(c, a, dificultad)
+      if (!falsos.length) verdadera = true
+      afirmacion = afirmar(c, verdadera ? c.respuesta : falsos[0])
+      dato = quitarPuntuacionFinal(c.respuesta)
+    }
     if (!afirmacion) return null
-    const base: PreguntaExamen = { enunciado: c.pregunta, opciones: [correcta, '', '', ''], correcta: 0, seleccionada: -1 }
+    const base: PreguntaExamen = { enunciado: c.pregunta, opciones: [c.respuesta, '', '', ''], correcta: 0, seleccionada: -1 }
     const fuente = justificacionDesdeTexto(texto, base)
-    const dato = c.tipo === 'LISTA' ? c.elementos.join(', ') : quitarPuntuacionFinal(correcta)
     return {
       tipo: 'vf', enunciado: afirmacion, opciones: [...OPCIONES_VF], correcta: verdadera ? 0 : 1, seleccionada: -1,
       justificacion: (verdadera ? 'Es verdadera: ' : `Es falsa: según la fuente, la respuesta correcta es «${dato}». `) +
@@ -127,8 +149,8 @@ export class Simulador {
   }
 
   private preguntaAbierta(c: Concepto, estilo: EstiloPedagogico): PreguntaExamen | null {
-    const modelo = c.tipo === 'LISTA' ? `${c.tema}: ${c.elementos.join(', ')}.` : asegurarPunto(c.respuesta)
-    const conceptos = c.tipo === 'LISTA' ? c.elementos.slice(0, 5)
+    const modelo = c.tipo === 'LISTA' ? `${c.tema}: ${cabezas(c).join(', ')}.` : asegurarPunto(c.respuesta)
+    const conceptos = c.tipo === 'LISTA' ? cabezas(c).slice(0, 5)
       : c.tipo === 'NUMERO' || c.tipo === 'CLAVE' || c.tipo === 'ORDEN' ? [c.respuesta]
         : conceptosClaveDe(c.respuesta, 4)
     if (!conceptos.length) return null
@@ -140,236 +162,68 @@ export class Simulador {
     return { tipo: 'abierta', enunciado, opciones: [], correcta: -1, seleccionada: -1, respuestaModelo: modelo, conceptosClave: conceptos }
   }
 
-  calcularMaximo(texto: string): number {
-    return this.analizar(texto).conceptos.length
+  // ---------------------------------------------------------------- distractores
+
+  /** Elementos de otras listas y términos definidos en el texto que no están en esta lista. */
+  private ajenosA(c: Concepto, a: Analisis): string[] {
+    const propios = new Set(cabezas(c).map(normalizar))
+    const vistos = new Set<string>()
+    const salida: string[] = []
+    const candidatos = [
+      ...a.conceptos.filter((x) => x.tipo === 'LISTA' && x !== c).flatMap((x) => x.items.map((e) => ({ x: e.cabeza, codigo: esCodigo(e) }))),
+      ...a.conceptos.filter((x) => x.tipo === 'DEFINICION').map((x) => ({ x: x.tema, codigo: esTecnico(x.tema) }))
+    ]
+    const largo = cabezas(c).reduce((t, x) => t + x.length, 0) / Math.max(1, cabezas(c).length)
+    const minuscula = cabezas(c).every((x) => /^\p{Ll}/u.test(x))
+    for (const { x, codigo } of candidatos) {
+      const n = normalizar(x)
+      if (x.length <= 60 && !propios.has(n) && !vistos.has(n)) { vistos.add(n); salida.push(codigo ? x : minuscula ? minusculaInicial(x) : capitalizar(x)) }
+    }
+    // Primero los de largo parecido: así ninguna opción destaca por su tamaño.
+    return salida.map((x, k) => ({ x, d: Math.abs(x.length - largo) / Math.max(8, largo) + k / 100 })).sort((a, b) => a.d - b.d).map((o) => o.x)
   }
 
-  generarMapaMental(fuente: string): MapaMental {
-    const a = this.analizar(fuente)
-    const titulo = tituloDe(fuente)
-    const ramas: Rama[] = []
-    const grupos = new Map<TipoConcepto, Subrama[]>()
-    for (const c of a.conceptos) {
-      if (esElTitulo(c, titulo)) continue
-      if (c.tipo === 'LISTA') {
-        if (ramas.length < 3) {
-          ramas.push({ titulo: temaCorto(c.tema), subramas: c.elementos.map((e, i) => ({ titulo: e, detalle: `Elemento ${i + 1} de ${c.elementos.length}.` })) })
-        }
-        continue
+  /**
+   * Distractores con la misma forma que la respuesta. Introductorio: primero los genéricos (fáciles de descartar);
+   * intermedio y avanzado: primero los de la propia fuente (más parecidos a la respuesta).
+   */
+  private distractores(c: Concepto, a: Analisis, dificultad: Dificultad = 'intermedio'): string[] {
+    const facil = dificultad === 'introductorio'
+    const orden = (propios: string[], comunes: string[]) => (facil ? [...comunes, ...propios] : [...propios, ...comunes])
+    let candidatos: string[] = []
+    switch (c.tipo) {
+      case 'ORDEN': candidatos = this.mezclar(c.elementos); break
+      case 'NUMERO': candidatos = this.variantesNumericas(c.respuesta, dificultad); break
+      case 'CAUSA':
+        candidatos = orden(this.mezclar(a.conceptos.filter((x) => x.tipo === 'CAUSA' && x !== c).map((x) => x.respuesta)), this.mezclar(CAUSAS_GENERICAS))
+        break
+      case 'DEFINICION': {
+        const forma = c.forma ?? 'es'
+        const compatible = (f?: FormaDefinicion) => (f ?? 'es') === forma || (forma === 'es' && f === 'hace') || (forma === 'hace' && f === 'es')
+        const propios = a.conceptos.filter((x) => x.tipo === 'DEFINICION' && x !== c && compatible(x.forma)).map((x) => x.respuesta)
+        candidatos = orden(this.mezclar(propios), this.mezclar(GENERICAS[forma]))
+        break
       }
-      if (c.tipo === 'ORDEN') continue
-      const g = grupos.get(c.tipo) ?? []
-      grupos.set(c.tipo, g)
-      if (g.length < MAXIMO_SUBRAMAS - 1) g.push(subramaDe(c))
+      default: candidatos = this.terminosParecidos(c.respuesta, c.oracion, a)
     }
-    for (const [tipo, subramas] of grupos) {
-      if (ramas.length >= 6) break
-      ramas.push({ titulo: nombreGrupo(tipo), subramas })
-    }
-    if (!ramas.length) throw new Error('No se encontraron conceptos suficientes para el mapa mental. Prueba con un texto más largo o con oraciones completas.')
-    return mapaDesdeJson({ titulo, ramas })
-  }
-
-  generarInfografia(fuente: string): Infografia {
-    const a = this.analizar(fuente)
-    const titulo = tituloDe(fuente)
-    const datos: { valor: string; etiqueta: string }[] = []
-    const secciones: { titulo: string; puntos: string[] }[] = []
-    const grupos = new Map<TipoConcepto, string[]>()
-    for (const c of a.conceptos) {
-      if (esElTitulo(c, titulo)) continue
-      if (c.tipo === 'NUMERO') {
-        if (datos.length < 4) datos.push({ valor: c.respuesta, etiqueta: etiquetaDato(c) })
-      } else if (c.tipo === 'LISTA') {
-        if (secciones.length < 3) secciones.push({ titulo: temaCorto(c.tema), puntos: c.elementos })
-      } else if (c.tipo === 'DEFINICION' || c.tipo === 'CAUSA' || c.tipo === 'CLAVE') {
-        const g = grupos.get(c.tipo) ?? []
-        grupos.set(c.tipo, g)
-        if (g.length < 4) g.push(puntoDe(c))
-      }
-    }
-    for (const [tipo, puntos] of grupos) if (secciones.length < 4) secciones.push({ titulo: nombreGrupo(tipo), puntos })
-    if (!secciones.length) throw new Error('No se encontraron conceptos suficientes para la infografía. Prueba con un texto más largo o con oraciones completas.')
-    if (datos.length < 2) {
-      datos.push({ valor: String(contarPalabras(fuente)), etiqueta: 'palabras analizadas' })
-      datos.push({ valor: String(a.conceptos.length), etiqueta: 'conceptos detectados' })
-    }
-    return infografiaDesdeJson({
-      titulo, subtitulo: 'Síntesis visual generada sin conexión a partir del documento',
-      datosClave: datos, secciones, conclusion: conclusionDe(fuente, a.conceptos.length)
+    const usadas = new Set([normalizar(c.respuesta)])
+    return candidatos.filter((x) => {
+      const n = normalizar(x)
+      if (!x?.trim() || usadas.has(n)) return false
+      usadas.add(n)
+      return true
     })
   }
 
-  // ---------------------------------------------------------------- análisis
-
-  private analizar(texto: string): Analisis {
-    const analisis: Analisis = { conceptos: [], vocabulario: [] }
-    if (!texto?.trim()) return analisis
-    const principales: Concepto[] = []
-    const secundarios: Concepto[] = []
-    const vocabulario = new Set<string>()
-    const lineas = texto.replace(/\r\n?/g, '\n').split('\n')
-    let prosa = ''
-    let i = 0
-    while (i < lineas.length) {
-      const linea = lineas[i].trim()
-      if (linea.endsWith(':')) {
-        const elementos: string[] = []
-        let j = i + 1
-        while (j < lineas.length) {
-          const m = ELEMENTO_LISTA.exec(lineas[j])
-          if (!m) break
-          elementos.push(limpiarElemento(m[1]))
-          j++
-        }
-        if (elementos.length >= 2) {
-          this.procesarProsa(prosa, principales, vocabulario)
-          prosa = ''
-          this.conceptosLista(linea, elementos, principales, secundarios)
-          i = j
-          continue
-        }
-      }
-      const vineta = ELEMENTO_LISTA.exec(linea)
-      prosa += (vineta ? asegurarPunto(vineta[1].trim()) : linea) + (linea ? ' ' : '\n')
-      i++
-    }
-    this.procesarProsa(prosa, principales, vocabulario)
-    const vistas = new Set<string>()
-    for (const c of [...principales, ...secundarios]) {
-      if (analisis.conceptos.length >= MAXIMO_ABSOLUTO) break
-      if (!vistas.has(c.pregunta.toLowerCase())) {
-        vistas.add(c.pregunta.toLowerCase())
-        analisis.conceptos.push(c)
-      }
-    }
-    analisis.vocabulario = [...vocabulario]
-    return analisis
-  }
-
-  private conceptosLista(intro: string, elementos: string[], principales: Concepto[], secundarios: Concepto[]): void {
-    const introSin = intro.slice(0, -1).trim()
-    const m = INTRO_LISTA.exec(intro)
-    let pregunta: string
-    if (m) {
-      const sujeto = minusculaInicial(m[1].trim())
-      const verbo = m[2].toLowerCase()
-      const objeto = (m[3] ?? '').trim()
-      let base: string
-      switch (verbo) {
-        case 'consta de': base = `¿De qué consta ${sujeto}?`; break
-        case 'se compone de': base = `¿De qué se compone ${sujeto}?`; break
-        case 'se divide en': base = `¿En qué se divide ${sujeto}?`; break
-        case 'son': base = `¿Cuáles son ${sujeto}?`; break
-        default: base = verbo.startsWith('está formad') ? `¿Qué elementos forman ${sujeto}?` : `¿Qué ${verbo} ${sujeto}?`
-      }
-      pregunta = objeto ? `${base} (${objeto})` : base
-    } else pregunta = `Enumera los elementos de: «${introSin}»`
-    const respuesta = elementos.map((e, k) => `${k + 1}. ${e}.`).join('\n')
-    principales.push({ tipo: 'LISTA', pregunta, respuesta, elementos, tema: mayusculaInicial(m ? m[1].trim() : introSin) })
-    elementos.forEach((e, k) => secundarios.push({
-      tipo: 'ORDEN', pregunta: `En la lista «${introSin}», ¿qué elemento ocupa la posición ${k + 1}?`, respuesta: e, elementos, tema: ''
-    }))
-  }
-
-  private procesarProsa(prosa: string, conceptos: Concepto[], vocabulario: Set<string>): void {
-    if (!prosa.trim()) return
-    for (const fragmento of prosa.split(DIVISOR)) {
-      const oracion = fragmento.trim()
-      for (const p of oracion.match(PALABRA) ?? []) if (!PALABRAS_VACIAS.has(p.toLowerCase())) vocabulario.add(p)
-      if (oracion.length >= LONGITUD_MINIMA && oracion.length <= LONGITUD_MAXIMA) this.conceptosOracion(oracion, conceptos)
-    }
-  }
-
-  private conceptosOracion(oracion: string, conceptos: Concepto[]): void {
-    let generada = false
-    const iPorque = oracion.toLowerCase().indexOf(' porque ')
-    if (iPorque > 8) {
-      const sujeto = quitarPuntuacionFinal(oracion.slice(0, iPorque))
-      const razon = oracion.slice(iPorque + 8).trim()
-      if (contarPalabras(sujeto) <= 14 && razon.length > 5) {
-        conceptos.push({ tipo: 'CAUSA', pregunta: `¿Por qué ${minusculaInicial(sujeto)}?`, respuesta: `Porque ${asegurarPunto(razon)}`, elementos: [], tema: mayusculaInicial(sujeto) })
-        generada = true
-      }
-    }
-    if (!generada) {
-      const m = DEFINICION.exec(quitarPuntuacionFinal(oracion))
-      if (m) {
-        const sujeto = m[1].trim()
-        const verbo = m[2].toLowerCase()
-        const predicado = m[3].trim()
-        const primera = sujeto.split(/\s+/)[0].toLowerCase()
-        if (contarPalabras(sujeto) <= 7 && !sujeto.includes(',') && contarPalabras(predicado) >= 3 && !SUJETOS_INVALIDOS.has(primera)) {
-          const s = minusculaInicial(sujeto)
-          const pregunta = verbo === 'consiste en' ? `¿En qué consiste ${s}?`
-            : verbo === 'se define como' ? `¿Cómo se define ${s}?`
-              : verbo === 'se refiere a' ? `¿A qué se refiere ${s}?`
-                : verbo === 'son' ? `¿Qué son ${s}?` : `¿Qué es ${s}?`
-          conceptos.push({ tipo: 'DEFINICION', pregunta, respuesta: asegurarPunto(mayusculaInicial(predicado)), elementos: [], tema: mayusculaInicial(sujeto) })
-          generada = true
-        }
-      }
-    }
-    const n = NUMERO.exec(oracion)
-    if (n) {
-      const valor = n[1] + (n[2] ? '%' : '')
-      const huecos = oracion.slice(0, n.index) + '____' + oracion.slice(n.index + n[0].length)
-      conceptos.push({ tipo: 'NUMERO', pregunta: `Completa: ${huecos}`, respuesta: valor, elementos: [], tema: oracion })
-      generada = true
-    }
-    if (!generada) {
-      let clave: string | null = null
-      for (const p of oracion.match(PALABRA) ?? []) {
-        if (!PALABRAS_VACIAS.has(p.toLowerCase()) && (!clave || p.length > clave.length)) clave = p
-      }
-      if (clave) {
-        const huecos = oracion.replace(new RegExp(`(?<!\\p{L})${escaparRegex(clave)}(?!\\p{L})`, 'u'), '____')
-        conceptos.push({ tipo: 'CLAVE', pregunta: `Completa: ${huecos}`, respuesta: clave, elementos: [], tema: oracion })
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------- distractores
-
-  /**
-   * Introductorio: primero los distractores genéricos (fáciles de descartar).
-   * Intermedio y avanzado: primero los de la propia fuente (más parecidos a la respuesta).
-   */
-  private distractores(c: Concepto, correcta: string, a: Analisis, dificultad: Dificultad = 'intermedio'): string[] {
-    const candidatos: string[] = []
-    const facil = dificultad === 'introductorio'
-    const delTipo = (t: TipoConcepto) => a.conceptos.filter((x) => x.tipo === t).map((x) => x.respuesta)
-    const genericos = (propios: string[], comunes: string[]) => (facil ? [...comunes, ...propios] : [...propios, ...comunes])
-    switch (c.tipo) {
-      case 'ORDEN': candidatos.push(...this.mezclar(c.elementos)); break
-      case 'LISTA':
-        for (let k = 0; k < 8; k++) {
-          const copia = [...c.elementos]
-          copia[Math.floor(this.azar() * copia.length)] = this.elementoFicticio(copia, a)
-          candidatos.push(copia.join(', '))
-        }
-        break
-      case 'CAUSA': candidatos.push(...genericos(this.mezclar(delTipo('CAUSA')), this.mezclar(CAUSAS_GENERICAS))); break
-      case 'NUMERO': candidatos.push(...this.variantesNumericas(correcta, dificultad)); break
-      case 'DEFINICION': candidatos.push(...genericos(this.mezclar(delTipo('DEFINICION')), this.mezclar(DEFINICIONES_GENERICAS))); break
-      default: candidatos.push(...this.mezclar(a.vocabulario))
-    }
-    candidatos.push(...OPCIONES_COMODIN)
-    const usadas = new Set([normalizar(correcta)])
-    const salida: string[] = []
-    for (const cand of candidatos) {
-      if (salida.length === NUMERO_OPCIONES - 1) break
-      if (cand?.trim() && !usadas.has(normalizar(cand))) {
-        usadas.add(normalizar(cand))
-        salida.push(cand)
-      }
-    }
-    return salida
-  }
-
-  private elementoFicticio(actuales: string[], a: Analisis): string {
-    const pool = [...a.conceptos.filter((c) => c.tipo === 'LISTA' && c.elementos !== actuales).flatMap((c) => c.elementos), ...ELEMENTOS_FICTICIOS]
-    return this.mezclar(pool).find((o) => !actuales.includes(o)) ?? ELEMENTOS_FICTICIOS[0]
+  /** Para completar: otras palabras del texto con la misma forma (técnica o común, mayúscula, longitud parecida). */
+  private terminosParecidos(correcta: string, oracion: string, a: Analisis): string[] {
+    const tecnica = esTecnico(correcta)
+    const mayuscula = /^\p{Lu}/u.test(correcta)
+    const enOracion = oracion.toLowerCase()
+    const raiz = correcta.toLowerCase().slice(0, 5)
+    const parecidas = a.vocabulario.filter((p) => !enOracion.includes(p.toLowerCase()) && !p.toLowerCase().startsWith(raiz))
+    const puntaje = (p: string) => (esTecnico(p) === tecnica ? 0 : 3) + (/^\p{Lu}/u.test(p) === mayuscula ? 0 : 2) + Math.abs(p.length - correcta.length) / 3
+    return parecidas.map((p, k) => ({ p, s: puntaje(p) + k / 50 })).sort((x, y) => x.s - y.s).slice(0, 8).map((x) => x.p)
   }
 
   private variantesNumericas(correcta: string, dificultad: Dificultad = 'intermedio'): string[] {
@@ -383,15 +237,82 @@ export class Simulador {
     return this.mezclar(factores).map((f) => {
       const v = valor === 0 ? f * 5 : valor * f
       const t = entero ? String(Math.max(1, Math.round(v))) : v.toFixed(1)
-      return porcentaje ? `${t}%` : t
-    })
+      return porcentaje && Number(t) > 100 ? '' : porcentaje ? `${t}%` : t
+    }).filter(Boolean)
+  }
+
+  // ---------------------------------------------------------------- mapa e infografía
+
+  generarMapaMental(fuente: string): MapaMental {
+    const a = analizarTexto(fuente)
+    const titulo = a.titulo ? quitarPuntuacionFinal(a.titulo) : 'Ideas principales del documento'
+    const ramas: Rama[] = []
+    for (const c of a.conceptos.filter((x) => x.tipo === 'LISTA').slice(0, 3)) {
+      ramas.push({ titulo: recortarFrase(c.tema, 75), subramas: c.items.slice(0, MAXIMO_SUBRAMAS).map((e) => ({ titulo: recortarFrase(capitalizar(e.cabeza, esCodigo(e)), 70), detalle: e.detalle })) })
+    }
+    const grupo = (tipo: TipoConcepto, nombre: string, sub: (c: Concepto) => Subrama) => {
+      const subramas = a.conceptos.filter((c) => c.tipo === tipo).slice(0, MAXIMO_SUBRAMAS).map(sub)
+      if (subramas.length && ramas.length < 6) ramas.push({ titulo: nombre, subramas })
+    }
+    grupo('DEFINICION', 'Conceptos clave', (c) => ({ titulo: recortarFrase(c.tema, 60), detalle: c.respuesta }))
+    grupo('CAUSA', 'Causas y efectos', (c) => ({ titulo: recortarFrase(c.tema, 60), detalle: c.respuesta }))
+    grupo('NUMERO', 'Datos y cifras', (c) => ({ titulo: valorConUnidad(c), detalle: asegurarPunto(c.oracion) }))
+    if (ramas.length < 2) grupo('CLAVE', 'Términos importantes', (c) => ({ titulo: mayusculaInicial(c.respuesta), detalle: asegurarPunto(c.oracion) }))
+    if (!ramas.length) throw new Error('No se encontraron conceptos suficientes para el mapa mental. Prueba con un texto más largo o con oraciones completas.')
+    return mapaDesdeJson({ titulo, ramas })
+  }
+
+  generarInfografia(fuente: string): Infografia {
+    const a = analizarTexto(fuente)
+    const titulo = a.titulo ? quitarPuntuacionFinal(a.titulo) : 'Ideas principales del documento'
+    const datos = a.conceptos.filter((c) => c.tipo === 'NUMERO').slice(0, 4)
+      .map((c) => ({ valor: valorConUnidad(c), etiqueta: etiquetaDato(c) }))
+    const secciones: { titulo: string; puntos: string[] }[] = []
+    for (const c of a.conceptos.filter((x) => x.tipo === 'LISTA').slice(0, 3)) {
+      secciones.push({ titulo: recortarFrase(c.tema, 70), puntos: c.items.map((e) => (e.detalle ? `${capitalizar(e.cabeza, esCodigo(e))}: ${minusculaInicial(e.detalle)}` : asegurarPunto(capitalizar(e.texto)))) })
+    }
+    const grupo = (tipo: TipoConcepto, nombre: string) => {
+      const puntos = a.conceptos.filter((c) => c.tipo === tipo).slice(0, 4).map((c) => ideaDe(c) ?? asegurarPunto(c.oracion))
+      if (puntos.length && secciones.length < 5) secciones.push({ titulo: nombre, puntos })
+    }
+    grupo('DEFINICION', 'Conceptos clave')
+    grupo('CAUSA', 'Causas y efectos')
+    if (secciones.length < 2) {
+      const puntos = a.conceptos.filter((c) => c.tipo === 'CLAVE').slice(0, 4).map((c) => asegurarPunto(c.oracion))
+      if (puntos.length) secciones.push({ titulo: 'Ideas importantes', puntos })
+    }
+    if (!secciones.length) throw new Error('No se encontraron conceptos suficientes para la infografía. Prueba con un texto más largo o con oraciones completas.')
+    if (datos.length < 2) {
+      const definidos = a.conceptos.filter((c) => c.tipo === 'DEFINICION').length
+      const listas = a.conceptos.filter((c) => c.tipo === 'LISTA').length
+      const extra = [
+        { valor: String(contarPalabras(fuente)), etiqueta: 'palabras en el documento' },
+        definidos ? { valor: String(definidos), etiqueta: definidos === 1 ? 'concepto definido' : 'conceptos definidos' } : null,
+        listas ? { valor: String(listas), etiqueta: listas === 1 ? 'lista o clasificación' : 'listas y clasificaciones' } : null,
+        { valor: String(a.conceptos.length), etiqueta: 'ideas para estudiar' }
+      ].filter((x): x is { valor: string; etiqueta: string } => !!x)
+      for (const d of extra) if (datos.length < 3) datos.push(d)
+    }
+    return infografiaDesdeJson({ titulo, subtitulo: subtituloDe(a), datosClave: datos, secciones, conclusion: conclusionDe(a) })
   }
 }
 
-// ------------------------------------------------------------------ v2.2 · preset en el simulador
+/** Rellena con comodines solo si no hubo suficientes distractores reales. */
+function completar(falsos: string[], correcta: string): string[] {
+  const usadas = new Set([normalizar(correcta)])
+  const salida: string[] = []
+  for (const x of [...falsos, ...COMODINES]) {
+    if (salida.length === NUMERO_OPCIONES - 1) break
+    const n = normalizar(x)
+    if (x.trim() && !usadas.has(n)) { usadas.add(n); salida.push(x) }
+  }
+  return salida
+}
+
+// ------------------------------------------------------------------ preset en el simulador
 
 const PESO_ESTILO: Record<EstiloPedagogico, Partial<Record<TipoConcepto, number>>> = {
-  equilibrado: {},
+  equilibrado: { DEFINICION: 0, LISTA: 0, CAUSA: 0, NUMERO: 1, CLAVE: 2, ORDEN: 3 },
   memorizacion: { DEFINICION: 0, LISTA: 0, NUMERO: 1, CLAVE: 1, ORDEN: 2, CAUSA: 3 },
   casos: { CAUSA: 0, DEFINICION: 1, LISTA: 2, NUMERO: 3, ORDEN: 3, CLAVE: 4 },
   feynman: { DEFINICION: 0, CAUSA: 0, LISTA: 1, NUMERO: 2, CLAVE: 3, ORDEN: 3 }
@@ -413,11 +334,11 @@ function tarjetaConEstilo(c: Concepto, estilo: EstiloPedagogico): Flashcard {
   if (estilo === 'feynman' && explicable) {
     return {
       pregunta: `Explica con tus palabras, como a alguien que no conoce el tema: ${c.pregunta}`,
-      respuesta: c.tipo === 'LISTA' ? `En pocas palabras, son ${c.elementos.length}:\n${c.respuesta}` : `En palabras simples: ${minusculaInicial(c.respuesta)}`
+      respuesta: c.tipo === 'LISTA' ? `En pocas palabras, son ${c.items.length || c.elementos.length}:\n${c.respuesta}` : `En palabras simples: ${minusculaInicial(c.respuesta)}`
     }
   }
   if (estilo === 'casos' && explicable) {
-    const tema = c.tema ? `«${temaCorto(c.tema)}»` : 'este concepto'
+    const tema = c.tema ? `«${recortarFrase(c.tema, 60)}»` : 'este concepto'
     return {
       pregunta: `Caso práctico: en un proyecto real tienes que aplicar ${tema}. ${c.pregunta}`,
       respuesta: `${c.respuesta}\nAplícalo: identifica en el caso dónde ocurre y actúa en consecuencia.`
@@ -435,55 +356,51 @@ function afirmar(c: Concepto, valor: string): string | null {
     case 'CLAVE':
       return c.pregunta.includes('____') ? asegurarPunto(c.pregunta.replace(/^Completa:\s*/, '').replace('____', v)) : null
     case 'DEFINICION':
-      return `${temaCorto(c.tema)}: ${minusculaInicial(v)}.`
+      return c.sujeto ? asegurarPunto(`${c.sujeto} ${c.enlace ? `${c.enlace} ` : ''}${minusculaInicial(v)}`) : `${c.tema}: ${minusculaInicial(v)}.`
     case 'CAUSA':
-      return `${temaCorto(c.tema)} ${minusculaInicial(v)}.`
-    case 'LISTA':
-      return `${temaCorto(c.tema)} incluye: ${v}.`
+      return asegurarPunto(`${c.tema} ${minusculaInicial(v)}`)
     case 'ORDEN': {
-      const m = /^En la lista «(.+)», ¿qué elemento ocupa la posición (\d+)\?$/.exec(c.pregunta)
-      return m ? `En la lista «${m[1]}», la posición ${m[2]} la ocupa «${v}».` : null
+      const m = /^En «(.+)», ¿qué va en el paso (\d+)\?$/.exec(c.pregunta)
+      return m ? `En «${m[1]}», el paso ${m[2]} es «${v}».` : null
     }
+    default:
+      return null
   }
 }
 
 // ------------------------------------------------------------------ ayudas para mapa e infografía
 
-function subramaDe(c: Concepto): Subrama {
-  if (c.tipo === 'DEFINICION' || c.tipo === 'CAUSA') return { titulo: temaCorto(c.tema), detalle: c.respuesta }
-  if (c.tipo === 'NUMERO') return { titulo: c.respuesta, detalle: oracionCompleta(c) }
-  return { titulo: mayusculaInicial(c.respuesta), detalle: oracionCompleta(c) }
+const UNIDAD = /^\s*(%|veces|años|meses|días|horas|minutos|segundos|milisegundos|ms|MB|GB|KB|kB|TB|px|hilos|núcleos|usuarios|personas|pasos|etapas|estados|páginas|palabras|elementos|millones|mil|kilómetros|metros|km|kg|gramos|grados|°C)(?![\p{L}])/u
+const ABREVIATURA: Record<string, string> = { milisegundos: 'ms', segundos: 's', minutos: 'min', kilómetros: 'km', metros: 'm', gramos: 'g' }
+/** Un identificador de código (cabeza de una sola palabra con explicación aparte), p. ej. «process». */
+const esCodigo = (e: { cabeza: string; detalle: string }) => !!e.detalle && !e.cabeza.includes(' ')
+
+/** «100 veces», «40%», «5 MB»: la cifra con su unidad si cabe en la tarjeta. */
+function valorConUnidad(c: Concepto): string {
+  const i = c.oracion.indexOf(c.respuesta.replace('%', ''))
+  if (c.respuesta.endsWith('%') || i < 0) return c.respuesta
+  const u = UNIDAD.exec(c.oracion.slice(i + c.respuesta.length))
+  const unidad = u ? (`${c.respuesta} ${u[1]}`.length > 14 ? ABREVIATURA[u[1]] ?? u[1] : u[1]) : ''
+  const v = unidad ? `${c.respuesta} ${unidad}`.replace(' %', '%') : c.respuesta
+  return v.length <= 14 ? v : c.respuesta
 }
-function puntoDe(c: Concepto): string {
-  return c.tipo === 'DEFINICION' || c.tipo === 'CAUSA' ? `${temaCorto(c.tema)}: ${minusculaInicial(c.respuesta)}` : oracionCompleta(c)
-}
-const esElTitulo = (c: Concepto, titulo: string) => c.tipo === 'CLAVE' && quitarPuntuacionFinal(c.tema).toLowerCase() === titulo.toLowerCase()
-function nombreGrupo(t: TipoConcepto): string {
-  return t === 'DEFINICION' ? 'Conceptos clave' : t === 'CAUSA' ? 'Causas y efectos' : t === 'NUMERO' ? 'Datos y cifras' : 'Términos importantes'
-}
-const oracionCompleta = (c: Concepto) => (c.tema ? asegurarPunto(c.tema) : c.respuesta)
+
+/** Etiqueta del dato: la oración (sin «Según X,» al inicio), cortada en un límite de palabra. */
 function etiquetaDato(c: Concepto): string {
-  const o = quitarPuntuacionFinal(c.tema)
-  return o.length > 85 ? o.slice(0, 84).trim() + '…' : o
+  const o = c.oracion.replace(/^(según|de acuerdo con|para)\s+[^,]{2,40},\s*/iu, '')
+  return recortarFrase(quitarPuntuacionFinal(mayusculaInicial(o)), 88)
 }
-function temaCorto(tema: string): string {
-  const l = quitarPuntuacionFinal(tema)
-  if (!l) return 'Ideas principales'
-  return l.length > 60 ? l.slice(0, 59).trim() + '…' : l
+
+function subtituloDe(a: Analisis): string {
+  const primera = a.prosa.find((o) => !esAnaforica(o) && contarPalabras(o) >= 6 && !/^Completa/.test(o))
+  return primera ? recortarFrase(asegurarPunto(primera), 140) : 'Síntesis visual generada sin conexión a partir del documento'
 }
-function tituloDe(texto: string): string {
-  for (const linea of texto.replace(/\r/g, '\n').split('\n')) {
-    const l = linea.trim()
-    if (!l) continue
-    if (l.length <= 70 && contarPalabras(l) <= 10 && !l.endsWith(':')) return quitarPuntuacionFinal(l)
-    break
-  }
-  return 'Ideas principales del documento'
-}
-function conclusionDe(texto: string, conceptos: number): string {
-  for (const f of texto.split(DIVISOR)) {
-    const o = f.trim()
-    if (o.length >= LONGITUD_MINIMA && o.length <= 240 && contarPalabras(o) >= 6 && !o.endsWith(':') && !ELEMENTO_LISTA.test(o)) return asegurarPunto(o)
-  }
-  return `El documento desarrolla ${conceptos} conceptos principales que conviene repasar.`
+
+const CIERRE = /^(por eso|por ello|por lo tanto|en resumen|en conclusión|en definitiva|en síntesis|finalmente|así,)|se recomienda|es recomendable|conviene|es importante/i
+function conclusionDe(a: Analisis): string {
+  const cierre = [...a.prosa].reverse().find((o) => CIERRE.test(o) && o.length <= 280)
+  if (cierre) return asegurarPunto(cierre)
+  const ideas = a.conceptos.filter((c) => c.tipo === 'DEFINICION' || c.tipo === 'LISTA').map((c) => recortarFrase(minusculaInicial(c.tema), 70)).slice(0, 3)
+  if (ideas.length >= 2) return `Para repasar: ${ideas.slice(0, -1).join(', ')} y ${ideas[ideas.length - 1]}.`
+  return `El documento desarrolla ${a.conceptos.length} ideas principales que conviene repasar.`
 }

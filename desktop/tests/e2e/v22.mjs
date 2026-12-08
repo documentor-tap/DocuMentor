@@ -75,7 +75,8 @@ try {
       tipos.abierta++
       await w.locator('#respuesta-abierta').fill('Los requisitos funcionales describen servicios del sistema y la validación revisa que sean correctos antes del mantenimiento.')
       await w.keyboard.press('Control+Enter')
-      await w.waitForSelector('.abierta.evaluada', { timeout: 15000 })
+      // Si es la última pregunta, al confirmarla aparece directo el resultado del examen
+      await w.waitForSelector(i < n - 1 ? '.abierta.evaluada' : '.abierta.evaluada, .resultado', { timeout: 15000 })
       if (tipos.abierta === 1) await foto('05-abierta-evaluada')
     } else if (await w.locator('.opciones.vf').count()) {
       tipos.vf++

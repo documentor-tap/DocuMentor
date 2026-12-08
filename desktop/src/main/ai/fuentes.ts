@@ -3,6 +3,7 @@
  * fragmentar, buscar los fragmentos relevantes a una pregunta (TF-IDF sencillo),
  * resumen extractivo y título sugerido. Sin Electron ni red: se prueba con vitest.
  */
+import { analizarTexto, esAnaforica, ideaDe } from './analisis'
 
 export interface Fuente {
   nombre: string
@@ -134,20 +135,31 @@ function frecuencias(textos: string[]): Map<string, number> {
 
 export interface ResumenLocal { texto: string; ideas: string[] }
 
-/** Resumen extractivo: las oraciones más representativas, en su orden original. */
+const MARCA_LISTA = /^\s*(?:[-•*·▪●–]|\d{1,2}[.)])\s*/u
+const quitarMarca = (o: string) => o.replace(MARCA_LISTA, '')
+
+/**
+ * Resumen local (v2.2.1): un párrafo con las oraciones de prosa más representativas (sin viñetas,
+ * subtítulos ni oraciones que dependen de la anterior, como «Para evitarlo…») y, como ideas clave,
+ * los conceptos que reconoce el análisis: «Término: explicación» o «Lista: a, b y c».
+ */
 export function resumirLocal(fuentes: Fuente[], maxOraciones = 4, maxIdeas = 5): ResumenLocal {
+  const analisis = fuentes.map((f) => ({ f, a: analizarTexto(f.texto) }))
   const todas = fuentes.flatMap((f) => oraciones(f.texto).map((o) => ({ o, fuente: f.nombre }))).map((x, pos) => ({ ...x, pos }))
-  const candidatas = todas.filter(({ o }) => o.length >= 40 && o.length <= 320 && !o.endsWith(':'))
+  const prosa = new Set(analisis.flatMap(({ a }) => a.prosa))
+  const definitorias = new Set(analisis.flatMap(({ a }) => a.conceptos.filter((c) => c.tipo === 'DEFINICION').map((c) => c.oracion)))
+  const candidatas = todas.filter(({ o }) => o.length >= 40 && o.length <= 320 && !o.endsWith(':') && !MARCA_LISTA.test(o) &&
+    !esEncabezado(o) && !esAnaforica(o) && (prosa.size === 0 || prosa.has(o)))
   if (!candidatas.length) {
-    const base = todas.map((x) => x.o).join(' ').slice(0, 600).trim()
+    const base = todas.map((x) => quitarMarca(x.o)).join(' ').slice(0, 600).trim()
     return { texto: base || 'Las fuentes no tienen texto legible sin Internet.', ideas: [] }
   }
   const freq = frecuencias(candidatas.map((c) => c.o))
   const puntuadas = candidatas.map((c, idx) => {
     const ts = terminos(c.o)
     const base = ts.reduce((s, t) => s + Math.log(1 + (freq.get(t) ?? 0)), 0) / Math.max(4, ts.length)
-    const posicion = idx < 3 ? 0.25 : 0      // las primeras oraciones suelen presentar el tema
-    return { ...c, puntaje: base + posicion }
+    const posicion = idx < 2 ? 0.3 : 0                    // las primeras oraciones suelen presentar el tema
+    return { ...c, puntaje: base + posicion + (definitorias.has(c.o) ? 0.2 : 0) }
   })
   const elegidas = [...puntuadas].sort((a, b) => b.puntaje - a.puntaje)
   const resumen: typeof puntuadas = []
@@ -161,13 +173,30 @@ export function resumirLocal(fuentes: Fuente[], maxOraciones = 4, maxIdeas = 5):
     if (resumen.length >= maxOraciones + maxIdeas) break
   }
   const parrafo = resumen.slice(0, maxOraciones).sort((a, b) => a.pos - b.pos)
-  const ideas = resumen.slice(maxOraciones, maxOraciones + maxIdeas).map((c) => c.o.replace(/^\s*(?:[-•*·▪●–]|\d{1,2}[.)])\s*/u, ''))
+  const enParrafo = new Set(parrafo.map((c) => c.o))
+  // Ideas: primero los conceptos del análisis; si faltan, otras oraciones representativas.
+  const ideas: string[] = []
+  const temas = new Set<string>()
+  for (const { a } of analisis) {
+    for (const c of a.conceptos) {
+      if (ideas.length >= maxIdeas) break
+      if (c.tipo !== 'LISTA' && enParrafo.has(c.oracion)) continue
+      const idea = ideaDe(c)
+      const tema = c.tema.toLowerCase()
+      if (idea && !temas.has(tema)) { temas.add(tema); ideas.push(idea) }
+    }
+  }
+  for (const c of resumen.slice(maxOraciones)) {
+    if (ideas.length >= Math.min(3, maxIdeas)) break
+    const o = quitarMarca(c.o)
+    if (!ideas.includes(o)) ideas.push(o)
+  }
   return { texto: parrafo.map((c) => c.o).join(' '), ideas }
 }
 
 const capitalizar = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t)
 
-/** Título local: el encabezado del documento si lo tiene; si no, los términos más frecuentes. */
+/** Título local: el encabezado del documento; si no tiene, el tema de sus listas y definiciones; si no, los términos más frecuentes. */
 export function tituloLocal(fuentes: Fuente[]): string {
   for (const f of fuentes) {
     for (const linea of f.texto.replace(/\r/g, '').split('\n')) {
@@ -177,6 +206,16 @@ export function tituloLocal(fuentes: Fuente[]): string {
       if (l.length <= 70 && palabras >= 2 && palabras <= 10 && !/[.:;,]$/.test(l)) return capitalizar(l)
       break
     }
+  }
+  // El tema más repetido entre los sujetos de las listas y definiciones («Proceso de ingeniería de requisitos»)
+  const freq = frecuencias(fuentes.map((f) => f.texto))
+  const temas = fuentes.flatMap((f) => analizarTexto(f.texto).conceptos)
+    .filter((c) => c.tipo === 'LISTA' || c.tipo === 'DEFINICION')
+    .map((c) => (c.sujeto ?? c.tema).replace(/^(el|la|los|las|un|una)\s+/i, '').replace(/\s*\(.*\)$/, '').trim())
+    .filter((t) => t.split(/\s+/).length >= 2 && t.split(/\s+/).length <= 7 && !/[:;]/.test(t))
+  if (temas.length) {
+    const peso = (t: string) => terminos(t).reduce((s, x) => s + (freq.get(x) ?? 0), 0)
+    return capitalizar([...temas].sort((a, b) => peso(b) - peso(a))[0])
   }
   // palabra original más frecuente por raíz
   const originales = new Map<string, Map<string, number>>()
@@ -210,25 +249,26 @@ export function tituloLocal(fuentes: Fuente[]): string {
 export const esPreguntaGeneral = (p: string): boolean =>
   /(?<![\p{L}])(ideas?|principal(es)?|resum\p{L}*|tema|temas|de qu[eé] trata|repas\p{L}*|importante\p{L}*|clave|conceptos?|expl[ií]ca\p{L}*|ejemplo)(?![\p{L}])/iu.test(p)
 
-export function responderLocal(fragmentos: Fragmento[], pregunta: string): { texto: string; fuentes: string[] } {
+/**
+ * Respuesta local. `originales` son los textos completos de las fuentes: con ellos se reconocen listas y definiciones
+ * (los fragmentos ya no conservan las viñetas). Sin ellos se reconstruyen a partir de los fragmentos.
+ */
+export function responderLocal(fragmentos: Fragmento[], pregunta: string, originales?: Fuente[]): { texto: string; fuentes: string[] } {
   const variasFuentes = new Set(fragmentos.map((f) => f.fuente)).size > 1
-  const vineta = (texto: string, fuente: string) => `• ${texto}${variasFuentes ? ` (${fuente})` : ''}`
+  const vineta = (texto: string, fuente: string) => `• ${quitarMarca(texto)}${variasFuentes ? ` (${fuente})` : ''}`
+  const porFuente = new Map<string, string[]>()
+  for (const f of fragmentos) porFuente.set(f.fuente, [...(porFuente.get(f.fuente) ?? []), f.texto])
+  const fuentes = originales?.length ? originales : [...porFuente.entries()].map(([nombre, partes]) => ({ nombre, texto: partes.join('\n') }))
   // «¿Cuáles son las ideas principales?»: sin un tema concreto, se responde con el panorama general
   const especificos = pregunta.replace(/(?<![\p{L}])(ideas?|principal(es)?|resum\p{L}*|tema|temas|trata|repas\p{L}*|importante\p{L}*|clave|conceptos?|expl[ií]ca\p{L}*|ejemplo|primero|debo|cu[aá]les?|qu[eé])(?![\p{L}])/giu, ' ')
   const soloGeneral = esPreguntaGeneral(pregunta) && !terminos(especificos).length
   const relevantes = soloGeneral ? [] : buscarRelevantes(fragmentos, pregunta, 3)
   if (!relevantes.length) {
     if (esPreguntaGeneral(pregunta) && fragmentos.length) {
-      // Sin coincidencias pero es una pregunta general: se responde con el resumen local de las fuentes
-      const porFuente = new Map<string, string[]>()
-      for (const f of fragmentos) porFuente.set(f.fuente, [...(porFuente.get(f.fuente) ?? []), f.texto])
-      const fuentes = [...porFuente.entries()].map(([nombre, partes]) => ({ nombre, texto: partes.join('\n') }))
-      const r = resumirLocal(fuentes, 3, 3)
-      const puntos = [...oraciones(r.texto), ...r.ideas].filter((o) => !esEncabezado(o)).slice(0, 5)
-      return {
-        texto: `En general, tus fuentes tratan esto:\n${puntos.map((p) => `• ${p}`).join('\n')}`,
-        fuentes: fuentes.map((f) => f.nombre)
-      }
+      // Pregunta general: el resumen local de las fuentes, con sus ideas clave
+      const r = resumirLocal(fuentes, 2, 5)
+      const ideas = r.ideas.length ? `\n\nIdeas clave:\n${r.ideas.map((i) => `• ${i}`).join('\n')}` : ''
+      return { texto: `En general, tus fuentes tratan esto:\n${r.texto}${ideas}`, fuentes: fuentes.map((f) => f.nombre) }
     }
     return {
       texto: 'No encontré nada sobre eso en tus fuentes. Prueba con otras palabras o con un término que aparezca en el documento.',
@@ -236,21 +276,48 @@ export function responderLocal(fragmentos: Fragmento[], pregunta: string): { tex
     }
   }
   const q = new Set(terminos(pregunta))
-  const citas = relevantes.map((f) => {
-    // la oración del fragmento que más términos de la pregunta contiene;
-    // los encabezados sueltos no responden nada: se prefieren oraciones completas
+  // Respuesta directa: el concepto (definición, lista o causa) cuyo tema coincide con la pregunta.
+  let directa: { idea: string; oracion: string; fuente: string } | null = null
+  let mejorCobertura = 0
+  for (const f of fuentes) {
+    for (const c of analizarTexto(f.texto).conceptos) {
+      if (c.tipo !== 'DEFINICION' && c.tipo !== 'LISTA' && c.tipo !== 'CAUSA') continue
+      const ts = [...new Set(terminos(c.tema))]
+      if (!ts.length) continue
+      const cobertura = ts.filter((t) => q.has(t)).length / ts.length
+      const idea = ideaDe(c)
+      if (idea && cobertura >= 0.6 && cobertura > mejorCobertura) { mejorCobertura = cobertura; directa = { idea, oracion: c.oracion, fuente: f.nombre } }
+    }
+  }
+  // De cada fragmento, las oraciones que más términos de la pregunta contienen. Se prefieren oraciones completas
+  // a viñetas sueltas o subtítulos; con un solo fragmento relevante se toman hasta dos oraciones.
+  const porFragmento = relevantes.length === 1 ? 2 : 1
+  const citas = relevantes.flatMap((f) => {
     const todas = oraciones(f.texto)
     const completas = todas.filter((o) => !esEncabezado(o))
-    const mejor = (completas.length ? completas : todas)
-      .map((o) => ({ o, n: terminos(o).filter((t) => q.has(t)).length }))
-      .sort((a, b) => b.n - a.n)[0]?.o ?? f.texto
-    return { fuente: f.fuente, texto: mejor.length > 420 ? mejor.slice(0, 419).trimEnd() + '…' : mejor }
+    const base = completas.length ? completas : todas
+    const conTerminos = base.filter((o) => terminos(o).some((t) => q.has(t)))
+    // Si solo coincidió un subtítulo, la primera oración completa debajo de él es la respuesta.
+    // Peso de cada término de la pregunta: los raros en el fragmento («validación») valen más que los comunes («requisitos»).
+    const df = new Map([...q].map((t) => [t, base.filter((o) => terminos(o).includes(t)).length]))
+    return (conTerminos.length ? conTerminos : base.slice(0, 1))
+      .map((o, k) => {
+        const propios = new Set(terminos(o))
+        const n = [...q].filter((t) => propios.has(t)).reduce((suma, t) => suma + Math.log(1 + base.length / Math.max(1, df.get(t) ?? 1)), 0)
+        const palabras = o.split(/\s+/).length
+        return { o, k, n, puntaje: n + (palabras >= 8 ? 0.6 : palabras < 5 ? -0.8 : 0) - (MARCA_LISTA.test(o) ? 1 : 0) }
+      })
+      .sort((a, b) => b.puntaje - a.puntaje || a.k - b.k)
+      .slice(0, porFragmento)
+      .map(({ o }) => ({ fuente: f.fuente, texto: o.length > 420 ? o.slice(0, 419).trimEnd() + '…' : o }))
   })
-  const unicas = citas.filter((c, i) => citas.findIndex((x) => x.texto === c.texto) === i)
-  return {
-    texto: `Esto es lo que dicen tus fuentes:\n${unicas.map((c) => vineta(c.texto, c.fuente)).join('\n')}`,
-    fuentes: [...new Set(unicas.map((c) => c.fuente))]
-  }
+  const unicas = citas.filter((c, i) => citas.findIndex((x) => x.texto === c.texto) === i && c.texto !== directa?.oracion)
+  const lineas = [
+    ...(directa ? [`• ${directa.idea}${variasFuentes ? ` (${directa.fuente})` : ''}`] : []),
+    ...unicas.slice(0, directa ? 2 : 3).map((c) => vineta(c.texto, c.fuente))
+  ]
+  const usadas = [...new Set([...(directa ? [directa.fuente] : []), ...unicas.map((c) => c.fuente)])]
+  return { texto: `Esto es lo que dicen tus fuentes:\n${lineas.join('\n')}`, fuentes: usadas }
 }
 
 /**

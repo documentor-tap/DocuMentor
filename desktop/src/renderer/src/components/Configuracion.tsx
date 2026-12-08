@@ -205,6 +205,7 @@ function SeccionOllama() {
   const { setPreferencias, calcularCapacidad } = useApp.getState()
   const [estado, setEstado] = useState<EstadoOllama | null>(null)
   const [buscando, setBuscando] = useState(false)
+  const [aviso, setAviso] = useState('')
   const activo = prefs?.ollama?.activo === true
   const modelo = prefs?.ollama?.modelo ?? ''
 
@@ -218,12 +219,10 @@ function SeccionOllama() {
     const nuevo = { activo, modelo: modelo || null, ...cambio }
     await setPreferencias({ ollama: nuevo })
     calcularCapacidad()
-    if (cambio.activo === true && !nuevo.modelo) toast('Elige un modelo local', { description: 'Ollama se usará cuando elijas uno de la lista.' })
-    else if (cambio.activo !== undefined || cambio.modelo !== undefined) {
-      toast.success(nuevo.activo && nuevo.modelo ? `Ollama activo · ${nuevo.modelo}` : 'Ollama desactivado', {
-        description: nuevo.activo && nuevo.modelo ? 'Se usará si OpenRouter no está disponible, antes del simulador local.' : 'Sin OpenRouter se usará el simulador local.'
-      })
-    }
+    // El aviso va dentro de la sección (los toasts quedaban detrás de la ventana de configuración).
+    setAviso(nuevo.activo && !nuevo.modelo ? 'Elige un modelo local: Ollama se usará cuando haya uno seleccionado.'
+      : nuevo.activo ? `Ollama activo con ${nuevo.modelo}. Se usará si OpenRouter no está disponible, antes del simulador local.`
+        : 'Ollama desactivado. Sin OpenRouter se usará el simulador local.')
   }
   const alternar = async () => {
     const siguiente = !activo
@@ -238,33 +237,35 @@ function SeccionOllama() {
   return (
     <section className="ajuste">
       <h3><Tile color="c-teal"><Cpu size={15} /></Tile>Modelos locales (Ollama)</h3>
-      <label className="ollama-interruptor">
-        <span className="interruptor">
-          <input type="checkbox" role="switch" checked={activo} onChange={alternar} />
+      <div className="ollama-fila">
+        <div className="ollama-texto">
+          <strong id="ollama-titulo">Usar Ollama en este equipo</strong>
+          <small id="ollama-desc">Opcional · funciona sin Internet</small>
+        </div>
+        <label className="interruptor" title={activo ? 'Desactivar Ollama' : 'Activar Ollama'}>
+          <input type="checkbox" role="switch" checked={activo} onChange={alternar} aria-labelledby="ollama-titulo" aria-describedby="ollama-desc" />
           <span aria-hidden="true" />
-        </span>
-        <span>Usar Ollama en este equipo <small>(opcional, sin Internet)</small></span>
-      </label>
+        </label>
+      </div>
       {activo && (
-        <>
-          <div className="fila">
-            <select className="entrada" value={modelo} aria-label="Modelo local de Ollama" disabled={!estado?.modelos.length}
-              onChange={(e) => guardar({ modelo: e.target.value || null })}>
-              <option value="">{buscando ? 'Buscando modelos…' : estado?.modelos.length ? 'Elige un modelo local…' : 'Sin modelos'}</option>
-              {modelo && !estado?.modelos.includes(modelo) && <option value={modelo}>{modelo} (no encontrado)</option>}
-              {estado?.modelos.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-            <button className="btn ghost" onClick={revisar} disabled={buscando} title="Volver a consultar localhost:11434">
-              <RefreshCw size={15} className={buscando ? 'girando' : ''} />Detectar
-            </button>
-          </div>
-          {estado && (
-            <p className={`perfil-aviso ${estado.disponible ? '' : 'error'}`} role="status">
-              {estado.disponible ? <Cpu size={15} /> : <TriangleAlert size={15} />}{estado.mensaje}
-            </p>
-          )}
-        </>
+        <div className="ollama-modelo">
+          <select className="entrada" value={modelo} aria-label="Modelo local de Ollama" disabled={!estado?.modelos.length}
+            onChange={(e) => guardar({ modelo: e.target.value || null })}>
+            <option value="">{buscando ? 'Buscando modelos…' : estado?.modelos.length ? 'Elige un modelo local…' : 'Sin modelos'}</option>
+            {modelo && !estado?.modelos.includes(modelo) && <option value={modelo}>{modelo} (no encontrado)</option>}
+            {estado?.modelos.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <button className="btn ghost" onClick={revisar} disabled={buscando} title="Volver a consultar localhost:11434">
+            <RefreshCw size={15} className={buscando ? 'girando' : ''} />Detectar
+          </button>
+        </div>
       )}
+      {activo && estado && (
+        <p className={`perfil-aviso ollama-estado ${estado.disponible ? '' : 'error'}`} role="status">
+          {estado.disponible ? <Cpu size={15} /> : <TriangleAlert size={15} />}<span>{estado.mensaje}</span>
+        </p>
+      )}
+      {aviso && <p className="ajuste-nota ollama-aviso" aria-live="polite">{aviso}</p>}
       <p className="ajuste-nota">
         Ollama corre modelos de IA en tu computadora (https://ollama.com). DocuMentor lo usa si no hay API key de OpenRouter o si OpenRouter
         falla, y antes del simulador local. Ollama no lee PDF: recibe el texto legible de tus fuentes.

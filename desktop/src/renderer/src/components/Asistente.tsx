@@ -9,8 +9,12 @@ import type { MensajeChat } from '@shared/tipos'
 import { useApp } from '../store'
 import { AsaModulo, useModulo } from './ZonaModulos'
 
-const hora = (iso: string) => new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const hora = (iso?: string) => {
+  const d = new Date(iso ?? '')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
 
+const SIN_MENSAJES: MensajeChat[] = []
 const SUGERENCIAS = ['¿Cuáles son las ideas principales?', '¿Qué conceptos debo repasar primero?', 'Explícame el tema con un ejemplo']
 
 export function Asistente() {
@@ -111,7 +115,8 @@ function PanelResumen({ ocupado, bloqueado }: { ocupado: string | null; bloquead
   if (ocupado === 'resumen') {
     return <div className="as-panel">{acciones}<div className="as-cargando" aria-live="polite"><i /><i /><i /><span>Leyendo tus fuentes…</span></div></div>
   }
-  if (!resumen) {
+  const ideas = Array.isArray(resumen?.ideas) ? resumen.ideas.filter((i) => typeof i === 'string' && i.trim()) : []
+  if (!resumen || typeof resumen.texto !== 'string') {
     return (
       <div className="as-panel">
         <p className="as-vacio">Un resumen de tu documento y de los PDF de contexto, basado solo en lo que dicen.</p>
@@ -123,11 +128,11 @@ function PanelResumen({ ocupado, bloqueado }: { ocupado: string | null; bloquead
     <div className="as-panel">
       {acciones}
       <div className="as-resumen" tabIndex={0} aria-label="Resumen de las fuentes">
-        <p>{resumen.texto}</p>
-        {resumen.ideas.length > 0 && (
+        {parrafos(resumen.texto).map((p, n) => <p key={n}><TextoRico texto={p} /></p>)}
+        {ideas.length > 0 && (
           <>
             <h4>Ideas clave</h4>
-            <ul>{resumen.ideas.map((i, n) => <li key={n}>{i}</li>)}</ul>
+            <ul>{ideas.map((i, n) => <li key={n}><TextoRico texto={i} /></li>)}</ul>
           </>
         )}
         <Pie motor={resumen.motor} fecha={resumen.fecha} fuentes={resumen.fuentes} />
@@ -136,12 +141,40 @@ function PanelResumen({ ocupado, bloqueado }: { ocupado: string | null; bloquead
   )
 }
 
-function Pie({ motor, fecha, fuentes }: { motor?: string; fecha: string; fuentes?: string[] }) {
+function Pie({ motor, fecha, fuentes }: { motor?: string; fecha?: string; fuentes?: string[] }) {
+  const lista = Array.isArray(fuentes) ? [...new Set(fuentes.filter((f) => typeof f === 'string'))] : []
   return (
     <div className="as-pie">
-      {fuentes?.map((f) => <span key={f} className="as-fuente" title={f}><FileText size={11} />{f}</span>)}
+      {lista.map((f) => <span key={f} className="as-fuente" title={f}><FileText size={11} />{f}</span>)}
       <span className="as-motor">{motor ? `${motor} · ` : ''}{hora(fecha)}</span>
     </div>
+  )
+}
+
+/** Separa el texto en párrafos (líneas en blanco). */
+const parrafos = (t: string) => t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)
+
+/**
+ * Texto con formato ligero del asistente local: cada línea «• Término: explicación» o «Término: explicación»
+ * muestra el término en negritas; «Ideas clave:» queda como subtítulo. No interpreta HTML ni markdown.
+ */
+function TextoRico({ texto }: { texto: string }) {
+  const lineas = String(texto ?? '').split('\n')
+  const bloque = lineas.length > 1      // varias líneas: una por renglón; una sola: en línea (dentro de <p> o <li>)
+  return (
+    <>
+      {lineas.map((l, n) => {
+        if (!l.trim()) return <span key={n} className="as-linea as-espacio" aria-hidden="true" />
+        const vineta = /^\s*•\s*/.test(l)
+        const cuerpo = l.replace(/^\s*•\s*/, '')
+        const m = /^([^:.!?¿¡]{2,60}):\s+(.+)$/u.exec(cuerpo)
+        const termino = m && m[1].trim().split(/\s+/).length <= 10 ? m : null
+        const contenido = /^[^:]{2,45}:$/.test(cuerpo.trim())
+          ? <strong className="as-subtitulo">{cuerpo.trim().slice(0, -1)}</strong>
+          : termino ? <><strong>{termino[1]}:</strong> {termino[2]}</> : cuerpo
+        return <span key={n} className={!bloque ? undefined : vineta ? 'as-linea as-vineta' : 'as-linea'}>{contenido}</span>
+      })}
+    </>
   )
 }
 
@@ -151,7 +184,7 @@ function PanelChat({ ocupado, bloqueado, onPreguntar, onCancelar }: {
   onPreguntar: (p: string) => void
   onCancelar: () => void
 }) {
-  const chat = useApp((s) => s.cuaderno?.asistente?.chat ?? [])
+  const chat = useApp((s) => s.cuaderno?.asistente?.chat ?? SIN_MENSAJES)
   const limpiarChat = useApp((s) => s.limpiarChat)
   const [texto, setTexto] = useState('')
   const lista = useRef<HTMLOListElement>(null)
@@ -205,7 +238,7 @@ function PanelChat({ ocupado, bloqueado, onPreguntar, onCancelar }: {
 function Mensaje({ m }: { m: MensajeChat }) {
   return (
     <li className={`as-msg ${m.rol}`}>
-      <div className="as-burbuja">{m.texto}</div>
+      <div className="as-burbuja">{m.rol === 'asistente' ? <TextoRico texto={m.texto} /> : m.texto}</div>
       {m.rol === 'asistente' && <Pie motor={m.motor} fecha={m.fecha} fuentes={m.fuentes} />}
     </li>
   )

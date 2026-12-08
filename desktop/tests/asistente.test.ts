@@ -143,7 +143,7 @@ it('responde preguntas generales con un resumen aunque no compartan palabras con
 it('las preguntas solo generales van al panorama, aunque una palabra coincida con un subtítulo', () => {
   const fr = fragmentar([{ nombre: 'doc', texto: 'Organelos principales\nLa membrana plasmática rodea a la célula y controla el paso de sustancias. La mitocondria produce energía para la célula.' }])
   expect(responderLocal(fr, '¿Cuáles son las ideas principales?').texto).toMatch(/^En general/)
-  expect(responderLocal(fr, 'Explícame la mitocondria con un ejemplo').texto).toContain('mitocondria produce')
+  expect(responderLocal(fr, 'Explícame la mitocondria con un ejemplo').texto).toMatch(/Mitocondria: produce energía/)
 })
 
 it('reconoce preguntas generales con acentos', async () => {

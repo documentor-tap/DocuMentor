@@ -114,7 +114,7 @@ describe('simulador local', () => {
   it('genera flashcards a partir de listas, definiciones, causas y cifras', () => {
     const f = sim.generarFlashcards(EJEMPLO, 25)
     expect(f.length).toBeGreaterThanOrEqual(5)
-    expect(f[0].pregunta).toBe('¿De qué consta el proceso de ingeniería de requisitos? (cuatro actividades principales)')
+    expect(f[0].pregunta).toBe('¿De qué cuatro actividades principales consta el proceso de ingeniería de requisitos?')
     expect(f.some((x) => x.pregunta.startsWith('¿Por qué'))).toBe(true)
     expect(f.some((x) => x.pregunta === '¿Qué es un requisito funcional?')).toBe(true)
   })

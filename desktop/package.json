@@ -1,7 +1,7 @@
 {
   "name": "documentor-desktop",
   "productName": "DocuMentor",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "DocuMentor v2.1: convierte tus apuntes en flashcards, exámenes, mapas mentales e infografías.",
   "main": "./out/main/index.js",
   "author": "Equipo DocuMentor · TecNM Campus Pachuca",

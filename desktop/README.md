@@ -1,10 +1,39 @@
-# DocuMentor v2.2 · App de escritorio (Electron)
+# DocuMentor v2.2.1 · App de escritorio (Electron)
 
-Versión 2.2.0 de DocuMentor como app de escritorio para Windows. La **v1.2 en Java Swing sigue siendo la versión
-oficial del semestre** y no se modificó. Ambas versiones leen y escriben los mismos cuadernos
+Versión final (2.2.1) de DocuMentor: app de escritorio para Windows que convierte documentos TXT y PDF en
+flashcards, exámenes (opción múltiple, verdadero/falso y respuesta abierta), mapa mental e infografía con IA
+gratuita (OpenRouter `:free`), IA local opcional (Ollama) o un simulador local sin Internet.
+La v1.2 en Java Swing (raíz del repositorio) no se modificó; ambas leen y escriben los mismos cuadernos
 (`~/.documentor/cuadernos/<id>.json`), así que un cuaderno creado en una se abre en la otra.
 
-Stack: Electron 45 · electron-vite · React 19 · TypeScript · Tailwind CSS 4 · electron-builder.
+Stack: Electron 45 · electron-vite · React 19 · TypeScript · Tailwind CSS 4 · electron-builder ·
+Supabase (PostgreSQL + Auth, opcional).
+
+## Instalación rápida (usuario final)
+
+1. Ejecuta `DocuMentor-Setup-2.2.1.exe` (Windows 10/11 de 64 bits). Si SmartScreen avisa, elige
+   «Más información → Ejecutar de todas formas» (el instalador no está firmado).
+2. Abre DocuMentor. Sin configurar nada ya funciona con el **simulador local**.
+3. Opcional: **Configuración → OpenRouter** para pegar una API key gratuita (<https://openrouter.ai/keys>) o
+   **Configuración → Ollama** si tienes Ollama instalado.
+
+## Preparar el proyecto desde el código (otro desarrollador)
+
+Requisitos: Windows 10/11, **Node.js 20 o superior** (probado con Node 24 y npm 11) y Git. La base de datos es
+opcional.
+
+| Paso | Qué hacer |
+|---|---|
+| 1. Dependencias | `cd desktop` y `npm install` (descarga Electron; ver nota abajo si no lo hace). |
+| 2. Configuración | Copia `.env.example` como `.env.local`. Déjalo sin valores para trabajar solo en local. |
+| 3. Base de datos (opcional) | Sigue [`supabase/README.md`](supabase/README.md): crea el proyecto en Supabase, ejecuta `supabase/schema_v2.1.sql`, configura los correos y pega `SUPABASE_URL` y `SUPABASE_ANON_KEY` en `.env.local`. |
+| 4. Ejecutar | `npm run dev` abre la app con recarga en caliente. |
+| 5. Datos de ejemplo (opcional) | Crea una cuenta en la app (Perfil → Iniciar sesión → Crear cuenta) y ejecuta `supabase/datos_ejemplo.sql` en el SQL Editor: aparecen 2 cuadernos de ejemplo en Perfil → «En tu cuenta, de otros equipos». Sin Supabase, usa **Pegar texto** con `tests/e2e/ejemplo_requisitos.txt` o `tests/datos/hilos.txt`. |
+| 6. Comprobar | `npm run typecheck` y `npm test` (deben pasar todas las pruebas). |
+| 7. Instalador | `npm run dist` genera `dist/DocuMentor-Setup-2.2.1.exe`. |
+
+Archivos de configuración de ejemplo: `desktop/.env.example` (v2) y `documentor.properties.example` (v1.2, en la
+raíz). Los archivos reales (`.env.local`, `documentor.properties`) están en `.gitignore` y **no** se entregan.
 
 ## Ejecutar
 
@@ -30,7 +59,31 @@ node tests/e2e/v21.mjs "$env:TEMP\documentor-v21"     # perfil, layout, estado, 
 node tests/e2e/cuenta.mjs "$env:TEMP\documentor-cuenta" # asistente movible, ver contraseña y recuperación (Supabase simulado en 127.0.0.1)
 node tests/e2e/v22.mjs "$env:TEMP\documentor-v22" tests/e2e/ejemplo_requisitos.txt # preset, V/F y abierta, atajos, Mi Progreso, temas
 node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e importar cuaderno (diálogos simulados)
+node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.txt # resumen y preguntas con el simulador local, interruptor de Ollama (DM_MATERIAL=1 genera material antes)
 ```
+
+## Correcciones de la v2.2.1
+
+- **Resumen del Asistente sin pantalla en blanco**: cada módulo (Kárdex, Fuentes, Estudio y Asistente) tiene un límite de
+  errores (`components/LimiteError.tsx`). Si algo falla al dibujarlo, ese módulo muestra «No se pudo mostrar…» con
+  **Reintentar** y el resto de la ventana sigue funcionando; antes se desmontaba toda la app y quedaba solo el color del
+  tema. El panel de resumen y el chat validan los datos guardados antes de dibujarlos.
+- **Interruptor de Ollama**: ahora es una fila de ajustes (texto a la izquierda, interruptor a la derecha); el modelo y
+  «Detectar» van debajo y el estado se muestra dentro de la sección (los avisos flotantes quedaban detrás de la ventana
+  de Configuración).
+- **Simulador local mejorado** (`main/ai/analisis.ts`, usado por `simulador.ts` y `fuentes.ts`):
+  - reconoce definiciones con «es», «consiste en», «ocurre cuando», «permite», «sirve para», aposiciones
+    («El interbloqueo, o deadlock, es…»), verbos de acción («La mitocondria produce…») y términos técnicos
+    («doInBackground, que…»); listas en bloque, bajo un subtítulo y en línea («cinco estados: nuevo, ejecutable…»);
+  - preguntas redactadas como preguntas reales («¿De qué cuatro actividades principales consta…?») y menos
+    «Completa: ____» (solo con palabras que valen la pena, nunca el título ni verbos);
+  - distractores con la misma forma que la respuesta, tomados del propio texto; «Todas/Ninguna de las anteriores»
+    solo como último recurso; en listas largas pregunta cuál elemento forma parte de la lista;
+  - mapa mental sin «Elemento 1 de 3»; infografía con cifras con unidad («100 ms»), etiquetas completas y conclusión
+    tomada del texto («Por eso…»);
+  - resumen local con un párrafo de prosa (sin viñetas ni oraciones sueltas) e ideas «Término: explicación»; en el
+    chat, la respuesta directa va primero y el término se muestra en negritas; título sugerido a partir del tema.
+- **Pruebas**: `tests/simulador.test.ts` (texto de hilos en `tests/datos/hilos.txt`) y e2e `tests/e2e/asistente.mjs`.
 
 ## Novedades de la v2.2
 
@@ -81,6 +134,9 @@ node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e i
   con precio 0, caché de 24 h); si falla, se usan los automáticos y al final el simulador local.
 
 ### Base de datos (una sola vez, la ejecuta un Owner)
+
+Guía completa para recrearla desde cero, objetos, datos de ejemplo y respaldo: [`supabase/README.md`](supabase/README.md).
+Para actualizar un proyecto que ya tenía la v1.2:
 
 1. Respalda el proyecto en Supabase (Database → Backups) o exporta las tablas.
 2. Abre **SQL Editor** y ejecuta `supabase/schema_v2.1.sql` completo. Es aditivo e idempotente: no borra ni

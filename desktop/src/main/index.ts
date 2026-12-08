@@ -76,6 +76,13 @@ function crearVentana(): void {
   })
 
   // Ningún enlace abre ventanas dentro de la app; los externos van al navegador del sistema.
+  // v2.2.1: si el proceso de la interfaz se cae (memoria, GPU…), se recarga en lugar de dejar la ventana en blanco
+  let recargas = 0
+  ventana.webContents.on('render-process-gone', (_e, detalle) => {
+    console.error('[DocuMentor] El proceso de la interfaz terminó:', detalle.reason)
+    if (detalle.reason !== 'clean-exit' && !ventana.isDestroyed() && recargas++ < 3) ventana.webContents.reload()
+  })
+
   ventana.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url)
     return { action: 'deny' }

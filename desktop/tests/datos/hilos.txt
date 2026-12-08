@@ -1,0 +1,25 @@
+Programación concurrente en Java
+
+La programación concurrente permite que un programa realice varias tareas al mismo tiempo. En Java, cada tarea independiente se ejecuta en un hilo, que es la unidad más pequeña de procesamiento que puede planificar el sistema operativo.
+
+Un hilo es un flujo de ejecución dentro de un proceso. Todos los hilos de un proceso comparten la misma memoria, por lo que pueden leer y modificar los mismos objetos.
+
+Formas de crear un hilo:
+- Extender la clase Thread y sobrescribir el método run.
+- Implementar la interfaz Runnable y pasarla a un objeto Thread.
+- Usar un ExecutorService para administrar un grupo de hilos.
+
+El ciclo de vida de un hilo tiene cinco estados: nuevo, ejecutable, bloqueado, en espera y terminado.
+
+Una condición de carrera ocurre cuando dos hilos modifican el mismo dato al mismo tiempo y el resultado depende del orden de ejecución. Para evitarla se usa la palabra clave synchronized, que garantiza que solo un hilo a la vez ejecute un bloque de código.
+
+El interbloqueo, o deadlock, es una situación en la que dos o más hilos esperan indefinidamente porque cada uno retiene un recurso que el otro necesita.
+
+En las aplicaciones Swing, la interfaz gráfica solo debe modificarse desde el hilo de despacho de eventos (EDT). Las tareas largas, como leer un archivo o consultar un servicio web, deben ejecutarse en un SwingWorker porque si se ejecutan en el EDT la ventana deja de responder.
+
+SwingWorker tiene tres métodos principales:
+1. doInBackground, que se ejecuta en un hilo trabajador.
+2. process, que recibe los avances publicados con publish y se ejecuta en el EDT.
+3. done, que se ejecuta en el EDT cuando la tarea termina.
+
+Según Oracle, una interfaz que tarda más de 100 milisegundos en responder se percibe como lenta. Por eso se recomienda que el EDT nunca quede ocupado más de ese tiempo.

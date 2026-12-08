@@ -179,7 +179,7 @@ function local(sol: SolicitudAsistente, f: FuentesCuaderno): { texto: string; id
     case 'titulo':
       return { texto: tituloLocal(f.legibles), ideas: [], fuentes: todas }
     default: {
-      const r = responderLocal(fragmentar(f.legibles), sol.pregunta ?? '')
+      const r = responderLocal(fragmentar(f.legibles), sol.pregunta ?? '', f.legibles)
       return { texto: r.texto, ideas: [], fuentes: r.fuentes }
     }
   }
