@@ -12,6 +12,7 @@ import { normalizarPreset } from '@shared/preset'
 import { ETIQUETA_TIPO } from '@shared/tipos'
 import { ajustar, MAXIMO_MENSAJES_CHAT, predeterminado, rondaDe, estaRespondida } from '@shared/material'
 import { LAYOUT_ORIGINAL, normalizarLayout } from '@shared/layout'
+import { avisarDoku } from './components/doku/eventos'
 
 const api = window.documentor
 
@@ -100,6 +101,10 @@ interface Estado {
   agregarFuentes: DestinoFuente | null
   tutorialAbierto: boolean
   sesion: SesionUsuario | null
+  /** v2.3 · mascota Doku: visible y con sonido (se recuerda en este equipo). */
+  dokuVisible: boolean
+  dokuSonido: boolean
+  alternarDoku(campo: 'dokuVisible' | 'dokuSonido', valor: boolean): void
   abrirAgregarFuentes(destino?: DestinoFuente): void
   refrescarSesion(): Promise<void>
   setLayout(orden: ModuloId[]): Promise<void>
@@ -277,6 +282,7 @@ export const useApp = create<Estado>((set, get) => ({
       } else {
         await aplicar((x) => conChat(x, { rol: 'asistente', texto: r.texto, fecha: ahoraIso(), motor: r.motor, fuentes: r.fuentes }))
       }
+      avisarDoku('listo')
       if (r.aviso) toast.warning('Se usó el análisis local', { description: r.aviso, duration: 10000 })
     } catch (e) {
       if (get().consultaAsistente?.id === id) avisarError(e, 'El asistente no pudo responder')
@@ -314,6 +320,12 @@ export const useApp = create<Estado>((set, get) => ({
   nuevaContrasena: false,
   agregarFuentes: null,
   tutorialAbierto: false,
+  dokuVisible: leerPanel('dm-doku-visible', true),
+  dokuSonido: leerPanel('dm-doku-sonido', true),
+  alternarDoku(campo, v) {
+    try { localStorage.setItem(campo === 'dokuVisible' ? 'dm-doku-visible' : 'dm-doku-sonido', v ? '1' : '0') } catch { /* nada */ }
+    set({ [campo]: v } as Partial<Estado>)
+  },
   sesion: null,
 
   abrirAgregarFuentes(destino = 'principal') {
@@ -561,6 +573,7 @@ export const useApp = create<Estado>((set, get) => ({
       const titulo = cuantos !== undefined
         ? `${cuantos} ${r.tipo === 'flashcards' ? (cuantos === 1 ? 'flashcard generada' : 'flashcards generadas') : (cuantos === 1 ? 'pregunta generada' : 'preguntas generadas')}`
         : r.tipo === 'infografia' ? 'Infografía generada' : `${ETIQUETA_TIPO[r.tipo]} generado`
+      avisarDoku('listo')
       toast.success(titulo, { description: `${r.motor} · ${r.segundos < 1 ? 'menos de 1 s' : `${r.segundos} s`} · guardado en el cuaderno` })
       if (r.aviso) toast.warning(r.usoRespaldo ? `Se usó ${r.motor.startsWith('Ollama') ? r.motor : 'el simulador local'}` : 'Aviso de la IA', { description: r.aviso, duration: 12000 })
       if (get().ia?.conClave) api.ia.verificarClave().then((k) => k.ok && set({ cuota: k.valor })).catch(() => undefined)

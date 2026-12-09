@@ -56,11 +56,25 @@ carpeta temporal, sin tocar tus cuadernos):
 npm run build
 node tests/e2e/recorrido.mjs "$env:TEMP\documentor-capturas" tests/e2e/ejemplo_requisitos.txt
 node tests/e2e/v21.mjs "$env:TEMP\documentor-v21"     # perfil, layout, estado, tutorial, fuentes, carpeta, modelo
-node tests/e2e/cuenta.mjs "$env:TEMP\documentor-cuenta" # asistente movible, ver contraseña y recuperación (Supabase simulado en 127.0.0.1)
+node tests/e2e/cuenta.mjs "$env:TEMP\documentor-cuenta" # asistente movible, ver contraseña, recuperación y foto de perfil (Supabase simulado en 127.0.0.1)
+node tests/e2e/doku.mjs "$env:TEMP\documentor-doku" tests/e2e/ejemplo_requisitos.txt # mascota Doku: arrastre, doble clic, ojos, racha, AFK, ocultar
 node tests/e2e/v22.mjs "$env:TEMP\documentor-v22" tests/e2e/ejemplo_requisitos.txt # preset, V/F y abierta, atajos, Mi Progreso, temas
 node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e importar cuaderno (diálogos simulados)
 node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.txt # resumen y preguntas con el simulador local, interruptor de Ollama (DM_MATERIAL=1 genera material antes)
 ```
+
+## Novedades (rama feature/DM-114)
+
+- **Doku, la mascota** (`src/renderer/src/components/doku/`): 56 px, flota sobre la app y se arrastra a cualquier lugar
+  (la posición se recuerda en este equipo); doble clic la lleva con rebote a la esquina del siguiente panel y las
+  flechas del teclado la mueven. Respira, se aplasta al tocarla (con un «pop» de Web Audio, sin archivos de sonido),
+  sigue el cursor con los ojos, parpadea, rebota mientras la IA trabaja, se alegra con 3 aciertos seguidos o cuando
+  el Asistente responde, y se duerme tras 2 minutos sin actividad. Se oculta o silencia en Configuración → Apariencia.
+  Los 10 PNG del diseño van en `src/renderer/src/assets/doku/` con los nombres de `doku/sprites.ts`; mientras falten,
+  se dibuja una versión provisional en SVG con las mismas capas.
+- **Foto de perfil opcional**: no se pide al crear la cuenta; en Perfil, el círculo del avatar permite agregarla,
+  cambiarla o quitarla. Se recorta a 160×160 px (JPEG de unos 10 KB), se guarda en este equipo y en
+  `public.perfiles.avatar_url` (RLS: cada quien solo edita su fila), no en los metadatos de Auth para no inflar los tokens.
 
 ## Correcciones de la v2.2.1
 

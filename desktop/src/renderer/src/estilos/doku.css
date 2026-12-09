@@ -1,0 +1,49 @@
+/* ---------- v2.3 · Doku, la mascota ---------- */
+.doku {
+  position: fixed; left: 0; top: 0; z-index: 40; width: var(--doku); height: var(--doku);
+  padding: 0; margin: 0; border: 0; border-radius: 18px; background: none; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; filter: drop-shadow(0 4px 6px rgba(20, 24, 40, .18));
+  will-change: transform;
+}
+.doku:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.doku-arrastrando { cursor: grabbing; filter: drop-shadow(0 10px 14px rgba(20, 24, 40, .26)); }
+/* Doble clic: se desliza al otro panel con rebote «squishy» */
+.doku-deslizando { transition: transform 620ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+.doku-cuerpo, .doku-respira { position: absolute; inset: 0; display: block; transform-origin: bottom center; }
+.doku-capa { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: auto; }
+.doku-pupila { transition: transform 90ms linear; }
+
+/* Reposo: respiración suave */
+.doku-respira { animation: doku-respirar 2.8s ease-in-out infinite; }
+@keyframes doku-respirar { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.05, .95); } }
+
+/* Al tocarlo se aplasta y regresa con rebote */
+.doku-cuerpo { transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.doku-apachurrado .doku-cuerpo { transform: scale(1.22, .75); transition-duration: 90ms; transition-timing-function: ease-out; }
+.doku-arrastrando .doku-cuerpo { transform: scale(.96, 1.06) rotate(-4deg); }
+
+/* La IA está trabajando: rebote rítmico */
+.doku-pensando .doku-respira { animation: doku-pensar .7s ease-in-out infinite; }
+@keyframes doku-pensar { 0%, 100% { transform: translateY(0) scale(1, 1); } 40% { transform: translateY(-5px) scale(.97, 1.04); } 70% { transform: translateY(0) scale(1.05, .95); } }
+
+/* Feliz: salto elástico y destellos que se alternan */
+.doku-feliz .doku-respira { animation: doku-saltar .7s cubic-bezier(0.34, 1.56, 0.64, 1) 2; }
+@keyframes doku-saltar { 0% { transform: translateY(0) scale(1.1, .9); } 45% { transform: translateY(-9px) scale(.94, 1.08); } 100% { transform: translateY(0) scale(1, 1); } }
+.doku-efecto { z-index: 6; }
+.doku-efecto-1 { animation: doku-destello .4s ease-in-out infinite alternate; }
+.doku-efecto-2 { animation: doku-destello .4s ease-in-out infinite alternate-reverse; }
+@keyframes doku-destello { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1.08); } }
+
+/* Dormido (2 min sin actividad): respiración lenta y «z» que flotan hacia arriba */
+.doku-dormido .doku-respira { animation-duration: 4.2s; }
+.doku-zzz { animation: doku-zzz 2.4s ease-in-out infinite; }
+@keyframes doku-zzz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(3px, -10px); } }
+
+.doku-ajuste { margin-top: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .doku-respira, .doku-efecto-1, .doku-efecto-2, .doku-zzz { animation: none !important; }
+  .doku-deslizando, .doku-cuerpo, .doku-pupila { transition: none !important; }
+}
+@media print { .doku { display: none; } }

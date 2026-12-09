@@ -16,6 +16,7 @@ import { ModalAgregarFuentes } from './components/ModalAgregarFuentes'
 import { TutorialInteractivo } from './components/TutorialInteractivo'
 import { Estadisticas } from './components/Estadisticas'
 import { LimiteError } from './components/LimiteError'
+import { Doku } from './components/doku/Doku'
 
 const cerrar = (cambio: Parameters<ReturnType<typeof useApp.getState>['set']>[0]) => useApp.getState().set(cambio)
 
@@ -99,6 +100,7 @@ export function App() {
       <LimiteError nombre="el perfil" flotante alReintentar={() => cerrar({ perfilAbierto: false })}><Perfil /></LimiteError>
       <LimiteError nombre="agregar fuentes" flotante alReintentar={() => cerrar({ agregarFuentes: null })}><ModalAgregarFuentes /></LimiteError>
       <LimiteError nombre="Mi Progreso" flotante alReintentar={() => cerrar({ progresoAbierto: false })}><Estadisticas /></LimiteError>
+      <LimiteError nombre="Doku" flotante alReintentar={() => useApp.getState().alternarDoku('dokuVisible', false)}><Doku /></LimiteError>
       <LimiteError nombre="el tutorial" flotante alReintentar={() => cerrar({ tutorialAbierto: false })}><TutorialInteractivo /></LimiteError>
       <Toaster position="bottom-right" offset={{ bottom: 18, right: 18 }} theme={esTemaClaro(temaDe(prefs)) ? 'light' : 'dark'} visibleToasts={2} expand={false}
         toastOptions={{ className: 'toast-dm' }} closeButton />

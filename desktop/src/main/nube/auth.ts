@@ -21,6 +21,7 @@ import {
 import { leerEnlaceAuth, REDIRECCION_AUTH } from '../enlaces'
 import { clasificarErrorRed, pedir } from '../red'
 import { registrarEvento } from '../sistema'
+import { fotoLocal, fotoMostrable } from './fotoPerfil'
 
 export interface ConexionAuth {
   url: string
@@ -308,7 +309,10 @@ export function sesionLocal(): TokensSesion | null {
 
 export function publica(t: TokensSesion | null): SesionUsuario | null {
   if (!t) return null
-  return { id: t.usuario.id, nombre: t.usuario.nombre, correo: t.usuario.correo, avatarUrl: t.usuario.avatarUrl, creadoEn: t.usuario.creadoEn }
+  // La foto que el usuario eligió en Perfil (v2.3) manda sobre la de los metadatos de Auth
+  const local = fotoLocal(t.usuario.id)
+  const avatarUrl = local !== undefined ? local : fotoMostrable(t.usuario.avatarUrl)
+  return { id: t.usuario.id, nombre: t.usuario.nombre, correo: t.usuario.correo, avatarUrl, creadoEn: t.usuario.creadoEn }
 }
 
 /**

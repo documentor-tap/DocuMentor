@@ -91,6 +91,7 @@ export function Configuracion() {
             </button>
           ))}
         </div>
+        <SeccionDoku />
       </section>
 
       <section className="ajuste">
@@ -200,6 +201,39 @@ export function Configuracion() {
  * v2.2 · Ollama (opcional): modelos locales en http://localhost:11434.
  * Orden de uso: OpenRouter (si hay API key) → Ollama (si está activo) → simulador local.
  */
+/** v2.3 · Doku, la mascota: mostrarla u ocultarla, y su sonido al tocarla. */
+function SeccionDoku() {
+  const visible = useApp((s) => s.dokuVisible)
+  const sonido = useApp((s) => s.dokuSonido)
+  const alternar = useApp((s) => s.alternarDoku)
+  return (
+    <>
+      <div className="fila-interruptor doku-ajuste">
+        <div className="ollama-texto">
+          <strong id="doku-titulo">Mostrar a Doku, la mascota</strong>
+          <small id="doku-desc">Arrástrala a donde quieras; doble clic la cambia de panel</small>
+        </div>
+        <label className="interruptor" title={visible ? 'Ocultar a Doku' : 'Mostrar a Doku'}>
+          <input type="checkbox" role="switch" checked={visible} onChange={(e) => alternar('dokuVisible', e.target.checked)} aria-labelledby="doku-titulo" aria-describedby="doku-desc" />
+          <span aria-hidden="true" />
+        </label>
+      </div>
+      {visible && (
+        <div className="fila-interruptor doku-ajuste">
+          <div className="ollama-texto">
+            <strong id="doku-sonido">Sonido al tocar a Doku</strong>
+            <small>Un «pop» suave</small>
+          </div>
+          <label className="interruptor" title={sonido ? 'Silenciar' : 'Activar sonido'}>
+            <input type="checkbox" role="switch" checked={sonido} onChange={(e) => alternar('dokuSonido', e.target.checked)} aria-labelledby="doku-sonido" />
+            <span aria-hidden="true" />
+          </label>
+        </div>
+      )}
+    </>
+  )
+}
+
 function SeccionOllama() {
   const prefs = useApp((s) => s.preferencias)
   const { setPreferencias, calcularCapacidad } = useApp.getState()

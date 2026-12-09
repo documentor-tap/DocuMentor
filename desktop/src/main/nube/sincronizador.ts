@@ -16,7 +16,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import type {
   Cuaderno, CuadernoRemoto, DiagnosticoNube, DispositivoUsuario, EstadoCuenta, PasoDiagnosticoNube, Preferencias,
-  ResultadoSincronizacion, Tema, TipoFalloNube
+  ResultadoSincronizacion, SesionUsuario as SesionUsuarioPublica, Tema, TipoFalloNube
 } from '@shared/tipos'
 import {
   calificacionActual, claveCuaderno, contarPalabras, cuadernoDesdeJson, esIdValido, esTemaClaro, porcentaje, resumenFuentes, temaDe, TEMAS
@@ -26,6 +26,7 @@ import {
   aplicarPreferenciasRemotas, configNube, idsAnteriores, nubeConfigurada, obtenerPreferencias, olvidarIdAnterior, type ConfigNube
 } from '../configuracion'
 import * as almacen from '../cuadernos'
+import { fotoLocal, fotoMostrable, guardarFotoLocal, validarFoto } from './fotoPerfil'
 import { clasificarErrorRed, pedir } from '../red'
 import { registrarEvento } from '../sistema'
 import { publica, sesionLocal, sesionVigente } from './auth'
@@ -462,6 +463,7 @@ async function ejecutar(): Promise<ResultadoSincronizacion> {
       avisoEsquema = ` La cuenta aún no puede usarse: falta ejecutar ${ARCHIVO_ESQUEMA} en Supabase (se respaldó como dispositivo).`
     }
     if (ctx.userId) await prepararCuenta(ctx)
+    if (ctx.userId) await subirFotoPendiente(ctx).catch(() => { /* se reintenta en la siguiente */ })
 
     // 1. Borrados pendientes (con cuenta se marcan como eliminados para que los otros equipos lo sepan)
     for (const id of [...estado.eliminacionesPendientes]) {
@@ -625,7 +627,47 @@ export async function estadoCuenta(): Promise<EstadoCuenta> {
   if (!sesion) return { sesion: null, esquemaV21, dispositivos: [] }
   let dispositivos: DispositivoUsuario[] = []
   try { dispositivos = await listarDispositivos() } catch { /* sin red o sin esquema */ }
+  // Foto de perfil puesta desde otro equipo: se trae una vez y se guarda aquí (v2.3)
+  if (fotoLocal(sesion.id) === undefined) {
+    try {
+      const ctx = await ctxConCuenta()
+      const filas: any[] = await peticion(ctx, 'GET', `perfiles?select=avatar_url&id=eq.${cod(sesion.id)}`)
+      const foto = fotoMostrable(filas[0]?.avatar_url)
+      if (foto) guardarFotoLocal(sesion.id, foto)
+    } catch { /* sin red: se intenta la próxima vez */ }
+  }
   return { sesion: publica(sesionLocal()), esquemaV21, dispositivos }
+}
+
+/**
+ * Pone o quita la foto de perfil (v2.3). Siempre queda en este equipo; si hay red y esquema v2.1, también en
+ * public.perfiles para que se vea en los demás equipos de la cuenta.
+ */
+export async function cambiarFotoPerfil(foto: unknown): Promise<{ sesion: SesionUsuarioPublica; mensaje: string }> {
+  const valida = validarFoto(foto)
+  const t = await sesionVigente()
+  if (!t) throw new Error('Inicia sesión para poner una foto de perfil.')
+  guardarFotoLocal(t.usuario.id, valida)
+  let mensaje = valida ? 'Foto de perfil actualizada.' : 'Foto de perfil quitada.'
+  try {
+    const ctx = await ctxConCuenta()
+    await peticion(ctx, 'PATCH', `perfiles?id=eq.${cod(t.usuario.id)}`, { avatar_url: valida }, 'return=minimal')
+  } catch {
+    mensaje += ' Se guardó en este equipo; se verá en tus otros equipos cuando haya conexión con la nube.'
+    pendienteFoto = true
+  }
+  registrarEvento('cuenta', 'ok', mensaje)
+  return { sesion: publica(t)!, mensaje }
+}
+
+/** Si la foto no se pudo subir, se reintenta en la siguiente sincronización con cuenta. */
+let pendienteFoto = false
+async function subirFotoPendiente(ctx: Ctx): Promise<void> {
+  if (!pendienteFoto || !ctx.userId) return
+  const foto = fotoLocal(ctx.userId)
+  if (foto === undefined) return
+  await peticion(ctx, 'PATCH', `perfiles?id=eq.${cod(ctx.userId)}`, { avatar_url: foto }, 'return=minimal')
+  pendienteFoto = false
 }
 
 /** Cuadernos de la cuenta que no están en este equipo o cuya copia en la nube es más reciente. */

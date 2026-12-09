@@ -216,6 +216,23 @@ try {
   await abrirEnlace('documentor://auth#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired')
   await w.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast]')].some((t) => /ya se usó o venció/i.test(t.textContent)), null, { timeout: 10000 })
   ok('enlace-vencido', true)
+  // 6. Foto de perfil (v2.3): opcional, se pone desde el Perfil y se ve también en la barra de título
+  if (!(await w.locator('dialog[open] .perfil-cuenta').count())) await w.locator('.perfil-btn').click()
+  await w.waitForSelector('dialog[open] .perfil-foto')
+  if (await w.locator('.perfil-btn img.con-foto').count()) fallo('La cuenta nueva no debía tener foto')
+  await w.locator('dialog[open] .perfil-foto input[type="file"]').setInputFiles('resources/icon.png')
+  await w.waitForSelector('dialog[open] .perfil-foto img.con-foto', { timeout: 10000 })
+  await w.waitForSelector('.perfil-btn img.con-foto')
+  const subida = vistos.filter((v) => v.metodo === 'PATCH' && v.ruta === '/rest/v1/perfiles').pop()
+  if (!subida || !/^data:image\/jpeg;base64,/.test(subida.cuerpo?.avatar_url ?? '')) fallo('No se subió la foto a public.perfiles')
+  ok('foto-puesta', { bytes: subida.cuerpo.avatar_url.length })
+  await w.locator('dialog[open] .perfil-cab').screenshot({ path: join(salida, 'c11-foto-perfil.png') })
+  await w.locator('dialog[open] .perfil-foto').hover()
+  await w.getByRole('button', { name: 'Quitar foto de perfil' }).click()
+  await w.waitForSelector('dialog[open] .perfil-foto span.avatar', { timeout: 10000 })
+  const quitada = vistos.filter((v) => v.metodo === 'PATCH' && v.ruta === '/rest/v1/perfiles').pop()
+  if (quitada.cuerpo?.avatar_url !== null) fallo('No se quitó la foto en public.perfiles')
+  ok('foto-quitada', true)
   resultado.ok = true
 } catch (e) {
   resultado.ok = false

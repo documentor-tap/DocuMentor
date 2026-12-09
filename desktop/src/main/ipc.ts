@@ -93,6 +93,7 @@ export function registrarIpc(): void {
   ipcMain.handle('auth:verificar', (_e, correo, codigo) => envolver(() => auth.confirmarCuenta(texto(correo, 254), texto(codigo, 40))))
   ipcMain.handle('auth:reenviar', (_e, correo) => envolver(() => auth.reenviarCodigo(texto(correo, 254))))
   ipcMain.handle('auth:cambiar-contrasena', (_e, nueva) => envolver(() => auth.cambiarContrasena(texto(nueva, 200))))
+  ipcMain.handle('auth:foto', (_e, foto) => envolver(() => nube.cambiarFotoPerfil(foto)))
   ipcMain.handle('auth:pedir-recuperacion', (_e, correo) => envolver(() => auth.pedirRecuperacion(texto(correo, 254))))
   ipcMain.handle('auth:recuperar', (_e, correo, codigo, contrasena) =>
     envolver(() => auth.recuperar(texto(correo, 254), texto(codigo, 2000), texto(contrasena, 200))))

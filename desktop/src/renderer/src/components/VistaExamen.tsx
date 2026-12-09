@@ -7,6 +7,7 @@ import { NOMBRE_REACTIVO, normalizarPreset } from '@shared/preset'
 import { avisarError, useApp, valor } from '../store'
 import { Esqueleto, Vacio } from './Estudio'
 import { Tecla } from './ui'
+import { avisarDoku } from './doku/eventos'
 
 const api = window.documentor
 
@@ -122,6 +123,8 @@ export function VistaExamen() {
   /** Guarda la respuesta; si es la última de la ronda, registra el intento. */
   const responder = (cambio: (x: PreguntaExamen) => PreguntaExamen) => {
     const ultima = respondidas + 1 === enRonda.length
+    const nueva = cambio(p)
+    if (estaRespondida(nueva)) avisarDoku(esAcierto(nueva) ? 'acierto' : 'fallo')
     modificar((c) => {
       const examen = c.examen.map((x, i) => (i === indice ? cambio(x) : x))
       if (!ultima) return { ...c, examen }
