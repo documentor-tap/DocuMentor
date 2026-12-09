@@ -7,8 +7,8 @@
  *   equipos, con «Descargar / Restaurar en este equipo».
  * Los tokens nunca llegan aquí: el proceso principal solo entrega nombre, correo y avatar.
  */
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ChartNoAxesColumn, CloudDownload, Eye, EyeOff, KeyRound, LogIn, LogOut, Mail, MailCheck, Monitor, RefreshCw, TriangleAlert, UserPlus, UserRound } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Camera, ChartNoAxesColumn, CloudDownload, Eye, EyeOff, KeyRound, LogIn, LogOut, Mail, MailCheck, Monitor, RefreshCw, Trash2, TriangleAlert, UserPlus, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CuadernoRemoto, DispositivoUsuario, SesionUsuario } from '@shared/tipos'
 import { claveCuaderno } from '@shared/material'
@@ -23,6 +23,65 @@ const fecha = (iso: string) => {
 }
 const iniciales = (nombre: string) => nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?'
 
+/** Foto de perfil o, si no hay, las iniciales del nombre. */
+function Avatar({ sesion, clase }: { sesion: SesionUsuario; clase: string }) {
+  const [rota, setRota] = useState(false)
+  useEffect(() => setRota(false), [sesion.avatarUrl])
+  return sesion.avatarUrl && !rota
+    ? <img className={`${clase} con-foto`} src={sesion.avatarUrl} alt="" aria-hidden="true" onError={() => setRota(true)} />
+    : <span className={clase} aria-hidden="true">{iniciales(sesion.nombre)}</span>
+}
+
+/** Recorta la imagen al centro, en un cuadrado de 160 px, y la pasa a JPEG (unos 10 KB). */
+async function prepararFoto(archivo: File): Promise<string> {
+  if (!/^image\/(jpeg|png|webp|gif|bmp)$/.test(archivo.type)) throw new Error('Elige una imagen JPG, PNG o WebP.')
+  if (archivo.size > 15 * 1024 * 1024) throw new Error('La imagen pesa más de 15 MB.')
+  const img = await createImageBitmap(archivo)
+  const lado = Math.min(img.width, img.height)
+  const lienzo = document.createElement('canvas')
+  lienzo.width = lienzo.height = 160
+  const g = lienzo.getContext('2d')!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 160, 160)
+  img.close()
+  return lienzo.toDataURL('image/jpeg', 0.85)
+}
+
+/** Avatar del Perfil con «Cambiar foto» y «Quitar foto» (opcional; no se pide al crear la cuenta). */
+function FotoPerfil({ sesion }: { sesion: SesionUsuario }) {
+  const set = useApp((s) => s.set)
+  const entrada = useRef<HTMLInputElement>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const guardar = async (foto: string | null) => {
+    setOcupado(true)
+    try {
+      const r = valor(await api.auth.cambiarFoto(foto))
+      if (r.sesion) set({ sesion: r.sesion })
+      toast.success(r.mensaje)
+    } catch (e) { avisarError(e) } finally { setOcupado(false) }
+  }
+  const elegir = async (archivo: File | undefined) => {
+    if (!archivo) return
+    try { await guardar(await prepararFoto(archivo)) } catch (e) { avisarError(e) }
+  }
+  return (
+    <div className="perfil-foto">
+      <button className="perfil-foto-btn" onClick={() => entrada.current?.click()} disabled={ocupado}
+        title={sesion.avatarUrl ? 'Cambiar foto de perfil' : 'Agregar foto de perfil'} aria-label={sesion.avatarUrl ? 'Cambiar foto de perfil' : 'Agregar foto de perfil'}>
+        <Avatar sesion={sesion} clase="avatar" />
+        <span className="perfil-foto-camara" aria-hidden="true"><Camera size={13} /></span>
+      </button>
+      {sesion.avatarUrl && (
+        <button className="perfil-foto-quitar" onClick={() => guardar(null)} disabled={ocupado} title="Quitar foto" aria-label="Quitar foto de perfil">
+          <Trash2 size={12} />
+        </button>
+      )}
+      <input ref={entrada} type="file" accept="image/png,image/jpeg,image/webp" hidden
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void elegir(f) }} />
+    </div>
+  )
+}
+
 /** Botón de la barra de título: avatar con iniciales si hay sesión. */
 export function BotonPerfil() {
   const sesion = useApp((s) => s.sesion)
@@ -30,7 +89,7 @@ export function BotonPerfil() {
   return (
     <button className={`iconbtn perfil-btn ${sesion ? 'con-sesion' : ''}`} onClick={() => set({ perfilAbierto: true })} data-tour="perfil"
       aria-label={sesion ? `Perfil de ${sesion.nombre}` : 'Perfil y nube'} title={sesion ? `${sesion.nombre} · ${sesion.correo}` : 'Perfil y nube'}>
-      {sesion ? <span className="avatar-mini" aria-hidden="true">{iniciales(sesion.nombre)}</span> : <UserRound size={16} />}
+      {sesion ? <Avatar sesion={sesion} clase="avatar-mini" /> : <UserRound size={16} />}
     </button>
   )
 }
@@ -344,11 +403,12 @@ export function Perfil() {
       ) : sesion ? (
         <section className="ajuste perfil-cuenta">
           <div className="perfil-cab">
-            <span className="avatar" aria-hidden="true">{iniciales(sesion.nombre)}</span>
+            <FotoPerfil sesion={sesion} />
             <div>
               <h3>{sesion.nombre}</h3>
               <p className="mono">{sesion.correo}</p>
               {sesion.creadoEn && <p className="ajuste-nota">Cuenta creada el {fecha(sesion.creadoEn)}</p>}
+              {!sesion.avatarUrl && <p className="ajuste-nota">Opcional: toca el círculo para agregar una foto de perfil.</p>}
             </div>
             <span className="spacer" />
             <button className="btn" onClick={() => sincronizar(false)} disabled={sinc?.estado === 'sincronizando'}>
@@ -357,10 +417,11 @@ export function Perfil() {
             <button className="btn ghost" onClick={salir}><LogOut size={15} />Cerrar sesión</button>
           </div>
           {esquemaV21 === false && (
-            <p className="perfil-aviso error"><TriangleAlert size={15} />La base de Supabase aún no tiene el esquema v2.1. Pide a quien administra el proyecto que ejecute
-              <span className="mono"> supabase/schema_v2.1.sql</span>; mientras tanto se respalda solo por dispositivo.</p>
+            <p className="perfil-aviso error"><TriangleAlert size={15} />Tu cuenta todavía no puede usarse porque la base de datos de la nube no está actualizada. Mientras tanto,
+              tus cuadernos se respaldan solo para este equipo. Avisa a quien administra DocuMentor (debe ejecutar
+              <span className="mono"> supabase/schema_v2.1.sql</span>).</p>
           )}
-          <h4>Equipos vinculados</h4>
+          <h4>Tus equipos</h4>
           {dispositivos.length ? (
             <ul className="perfil-equipos">
               {dispositivos.map((d) => (

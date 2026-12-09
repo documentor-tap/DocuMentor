@@ -49,6 +49,8 @@ export function Kardex() {
         <button className="iconbtn" onClick={() => alternarKardex(true)} aria-label="Mostrar cuadernos (Ctrl B)" title="Mostrar cuadernos · Ctrl B">
           <PanelLeftOpen size={18} />
         </button>
+        {/* Nombre visible del panel plegado (vertical en el riel, horizontal en la franja) */}
+        <button className="plegado-nombre" onClick={() => alternarKardex(true)} tabIndex={-1} aria-hidden="true" title="Mostrar cuadernos · Ctrl B">Kárdex</button>
         <button className="iconbtn nuevo" onClick={() => nuevoCuaderno()} aria-label="Nuevo cuaderno (Ctrl N)" title="Nuevo cuaderno · Ctrl N">
           <Plus size={18} />
         </button>
@@ -84,8 +86,8 @@ export function Kardex() {
       <button className="k-nuevo" ref={botonNuevo} onClick={() => nuevoCuaderno()} title="Nuevo cuaderno · Ctrl N">
         <Plus size={17} />Nuevo cuaderno<kbd>Ctrl N</kbd>
       </button>
-      <button className="k-importar" onClick={() => importarCuaderno()} title="Importar un cuaderno exportado (.documentor.json)">
-        <FileJson size={15} />Importar cuaderno (.json)
+      <button className="k-importar" onClick={() => importarCuaderno()} title="Importar un cuaderno que exportaste de DocuMentor">
+        <FileJson size={15} />Importar cuaderno
       </button>
       <div className="search">
         <Search size={15} />
@@ -139,7 +141,7 @@ export function Kardex() {
             </button>
           )}
           <button role="menuitem" onClick={() => { const id = menu.r.id; setMenu(null); exportarCuaderno(id) }}>
-            <Download size={15} />Exportar cuaderno (.json)
+            <Download size={15} />Exportar cuaderno a un archivo
           </button>
           <button role="menuitem" className="peligro" onClick={() => { setBorrar(menu.r); setMenu(null) }}><Trash2 size={15} />Eliminar<kbd>Supr</kbd></button>
         </div>

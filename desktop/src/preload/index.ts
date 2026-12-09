@@ -23,6 +23,7 @@ const api: ApiDocuMentor = {
     verificar: (c, cod) => invocar('auth:verificar', c, cod),
     reenviar: (c) => invocar('auth:reenviar', c),
     cambiarContrasena: (k) => invocar('auth:cambiar-contrasena', k),
+    cambiarFoto: (f) => invocar('auth:foto', f),
     alEnlace: (cb) => {
       const h = (_e: Electron.IpcRendererEvent, ev: Parameters<typeof cb>[0]) => cb(ev)
       ipcRenderer.on('auth:enlace', h)

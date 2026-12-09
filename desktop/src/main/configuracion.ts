@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import type { EstadoConfigNube, EstadoIA, Preferencias } from '@shared/tipos'
 import { analizarClaveAnon, limpiarClave, normalizarUrlSupabase, proyectoDeUrl } from './credenciales'
 import { escenaDeTema, temaDe } from '@shared/material'
-import { normalizarLayout } from '@shared/layout'
+import { normalizarDistribucion } from '@shared/layout'
 
 export const ROUTER_GRATIS = 'openrouter/free'
 export const URL_OPENROUTER = 'https://openrouter.ai/api/v1'
@@ -141,7 +141,7 @@ export function guardarPreferencias(p: Partial<Preferencias>): Preferencias {
   const datos = leer()
   const escala = typeof p.escalaFuente === 'number' ? Math.min(1.4, Math.max(0.85, p.escalaFuente)) : datos.preferencias.escalaFuente
   const cambio = { ...p }
-  if (p.layoutModulos !== undefined) cambio.layoutModulos = normalizarLayout(p.layoutModulos)
+  if (p.layoutModulos !== undefined) cambio.layoutModulos = normalizarDistribucion(p.layoutModulos)
   if (p.tema) cambio.escena = escenaDeTema(p.tema)            // la escena acompaña al tema (compatibilidad)
   else if (p.escena) cambio.tema = temaDe({ escena: p.escena })
   datos.preferencias = { ...datos.preferencias, ...cambio, escalaFuente: escala, actualizadoEn: Date.now() }
@@ -153,7 +153,7 @@ export function guardarPreferencias(p: Partial<Preferencias>): Preferencias {
 export function aplicarPreferenciasRemotas(p: Partial<Preferencias>, fecha: number): Preferencias {
   const datos = leer()
   datos.preferencias = { ...datos.preferencias, ...p, actualizadoEn: fecha }
-  if (p.layoutModulos !== undefined) datos.preferencias.layoutModulos = normalizarLayout(p.layoutModulos)
+  if (p.layoutModulos !== undefined) datos.preferencias.layoutModulos = normalizarDistribucion(p.layoutModulos)
   if (typeof p.escalaFuente === 'number') datos.preferencias.escalaFuente = Math.min(1.4, Math.max(0.85, p.escalaFuente))
   guardar()
   return obtenerPreferencias()
@@ -328,7 +328,7 @@ export function idDeProperties(ruta: string): string | null {
  * byte a byte. Usa ISO-8859-1, la codificación de java.util.Properties, igual que la v1.2.
  */
 export function guardarIdEnProperties(ruta: string, id: string): void {
-  if (!ID_VALIDO.test(id)) throw new Error('El ID de dispositivo no es válido.')
+  if (!ID_VALIDO.test(id)) throw new Error('El código de equipo no es válido.')
   const linea = `usuario.device.id=${id}`
   let texto = existsSync(ruta) ? readFileSync(ruta, 'latin1') : ''
   const salto = texto.includes('\r\n') || !texto ? '\r\n' : '\n'
@@ -379,7 +379,7 @@ function compartirId(id: string): void {
 
 /** Usa el ID de la v1.2 como ID de este dispositivo; el anterior queda pendiente de limpieza en la nube. */
 export function vincularIdDispositivo(nuevo: string): boolean {
-  if (!ID_VALIDO.test(nuevo)) throw new Error('El ID de dispositivo no es válido.')
+  if (!ID_VALIDO.test(nuevo)) throw new Error('El código de equipo no es válido.')
   compartirId(nuevo)   // antes que nada: si no, la siguiente búsqueda volvería al ID compartido anterior
   const datos = leer()
   const actual = datos.supabase.idDispositivo

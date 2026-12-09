@@ -251,7 +251,7 @@ export function ModalAgregarFuentes() {
       {!pendiente && (
         <p className="af-importar">
           <FileJson size={15} aria-hidden />¿Tienes un cuaderno exportado de DocuMentor?
-          <button className="btn enlace" onClick={importar} disabled={ocupado}>Importar cuaderno (.json)</button>
+          <button className="btn enlace" onClick={importar} disabled={ocupado}>Importar cuaderno desde archivo</button>
         </p>
       )}
 

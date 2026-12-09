@@ -61,7 +61,7 @@ describe('Preferencias y esquema', () => {
     const { preferenciasDesdeFila } = await import('../src/main/nube/sincronizador')
     expect(preferenciasDesdeFila({ tema: 'claro', escala_fuente: 1.1, densidad: 'compacta', modelo_preferido: null,
       escala_texto: 1.2, layout_modulos: { orden: ['estudio', 'kardex'], tema: 'terracota' } }))
-      .toEqual({ escalaFuente: 1.2, densidad: 'compacta', modeloPreferido: null, layoutModulos: ['estudio', 'kardex', 'fuentes', 'asistente'], tema: 'terracota', escena: 'amanecer' })
+      .toEqual({ escalaFuente: 1.2, densidad: 'compacta', modeloPreferido: null, layoutModulos: [['estudio'], ['kardex'], ['fuentes'], ['asistente']], tema: 'terracota', escena: 'amanecer' })
     expect(preferenciasDesdeFila({ tema: 'oscuro', escala_fuente: 1, layout_modulos: {} })).toMatchObject({ tema: 'pizarra', escena: 'noche' })
     // Un modelo de pago que llegara de la nube se ignora
     expect('modeloPreferido' in preferenciasDesdeFila({ modelo_preferido: 'openai/gpt-5' })).toBe(false)

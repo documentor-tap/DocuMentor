@@ -16,16 +16,17 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import type {
   Cuaderno, CuadernoRemoto, DiagnosticoNube, DispositivoUsuario, EstadoCuenta, PasoDiagnosticoNube, Preferencias,
-  ResultadoSincronizacion, Tema, TipoFalloNube
+  ResultadoSincronizacion, SesionUsuario as SesionUsuarioPublica, Tema, TipoFalloNube
 } from '@shared/tipos'
 import {
   calificacionActual, claveCuaderno, contarPalabras, cuadernoDesdeJson, esIdValido, esTemaClaro, porcentaje, resumenFuentes, temaDe, TEMAS
 } from '@shared/material'
-import { normalizarLayout } from '@shared/layout'
+import { aplanar, normalizarDistribucion } from '@shared/layout'
 import {
   aplicarPreferenciasRemotas, configNube, idsAnteriores, nubeConfigurada, obtenerPreferencias, olvidarIdAnterior, type ConfigNube
 } from '../configuracion'
 import * as almacen from '../cuadernos'
+import { fotoLocal, fotoMostrable, guardarFotoLocal, validarFoto } from './fotoPerfil'
 import { clasificarErrorRed, pedir } from '../red'
 import { registrarEvento } from '../sistema'
 import { publica, sesionLocal, sesionVigente } from './auth'
@@ -133,19 +134,19 @@ function errorDeRed(cfg: ConfigNube, e: unknown): ErrorNube {
   const sufijo = detalle ? ` (${detalle})` : ''
   switch (tipo) {
     case 'tiempo':
-      return new ErrorNube(`Supabase no respondió en ${TIEMPO_MAXIMO_MS / 1000} s${sufijo}.`, 'tiempo',
-        'La red está lenta o el proyecto se está reactivando. Inténtalo de nuevo en un minuto.')
+      return new ErrorNube(`La nube no respondió en ${TIEMPO_MAXIMO_MS / 1000} segundos.`, 'tiempo',
+        'Tu Internet está lento o la nube se está despertando. Inténtalo de nuevo en un minuto.')
     case 'certificado':
-      return new ErrorNube(`No se pudo verificar el certificado HTTPS de ${host}${sufijo}.`, 'certificado',
-        'Suele causarlo un antivirus o un proxy que revisa HTTPS. Agrega *.supabase.co a sus exclusiones.')
+      return new ErrorNube(`No se pudo comprobar que la conexión con la nube sea segura${sufijo}.`, 'certificado',
+        'Suele pasar cuando un antivirus revisa las conexiones de Internet. Agrega *.supabase.co a sus excepciones.')
     case 'sin_conexion':
       return /NAME_NOT_RESOLVED|ENOTFOUND/.test(detalle)
-        ? new ErrorNube(`No se encontró el servidor ${host}${sufijo}.`, 'sin_conexion',
-          'Revisa tu conexión a Internet. Si tienes Internet, la URL del proyecto está mal escrita o el proyecto fue eliminado.')
-        : new ErrorNube(`Sin conexión con Supabase${sufijo}.`, 'sin_conexion',
-          'Revisa tu conexión a Internet o si un firewall o proxy bloquea *.supabase.co.')
+        ? new ErrorNube(`No se encontró el servidor de la nube (${host}).`, 'sin_conexion',
+          'Revisa tu conexión a Internet. Si tienes Internet, avisa a quien administra DocuMentor: la dirección de la nube puede estar mal.')
+        : new ErrorNube('Sin conexión con la nube.', 'sin_conexion',
+          'Revisa tu conexión a Internet. En redes de escuela u oficina, puede que estén bloqueando *.supabase.co.')
     default:
-      return new ErrorNube(`Error de red al contactar Supabase: ${detalle || (e as Error)?.message || 'desconocido'}.`, 'otro', null)
+      return new ErrorNube(`Falló la conexión con la nube: ${detalle || (e as Error)?.message || 'error desconocido'}.`, 'otro', null)
   }
 }
 
@@ -160,32 +161,32 @@ function errorHttp(estado: number, texto: string, tabla: string): ErrorNube {
   if (detalle.length > 240) detalle = detalle.slice(0, 240) + '…'
   // PostgREST responde 401 (rol anon) o 403 cuando RLS rechaza la fila: se distingue por el código 42501.
   if (codigo === '42501' || /row-level security|permission denied/i.test(detalle)) {
-    return new ErrorNube(`Las políticas RLS de Supabase rechazaron la operación en «${tabla}» (${estado}): ${detalle}`, 'rls',
-      `Ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor: crea las políticas por cuenta y por dispositivo (x-device-id).`, estado, codigo)
+    return new ErrorNube(`La nube no dio permiso para guardar tus datos (${tabla}, código ${estado}).`, 'rls',
+      `Avisa a quien administra DocuMentor. Para quien administra la nube: ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor (políticas RLS por cuenta y por equipo). Detalle: ${detalle}`, estado, codigo)
   }
   if (codigo === 'PGRST301' || codigo === 'PGRST303' || /JWT expired|invalid JWT/i.test(detalle)) {
-    return new ErrorNube('La sesión de la cuenta venció.', 'clave', 'Vuelve a iniciar sesión en Perfil.', estado, codigo)
+    return new ErrorNube('Tu sesión venció.', 'clave', 'Vuelve a iniciar sesión en Perfil.', estado, codigo)
   }
   if (estado === 401 || estado === 403) {
-    return new ErrorNube(`Supabase no aceptó la clave anónima (${estado}): ${detalle}`, 'clave',
-      'Copia de nuevo la clave anon (o publishable) desde Project Settings → API del mismo proyecto que la URL.', estado, codigo)
+    return new ErrorNube(`La nube no aceptó la conexión de esta versión de DocuMentor (código ${estado}).`, 'clave',
+      `Avisa a quien administra DocuMentor. Para quien administra la nube: revisa la clave anon (Project Settings → API). Detalle: ${detalle}`, estado, codigo)
   }
   if (esErrorDeColumna(codigo, detalle)) {
-    return new ErrorNube(`La base de Supabase no tiene el esquema v2.1 (${detalle}).`, 'tabla',
-      `Ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor.`, estado, codigo)
+    return new ErrorNube(`La base de datos de la nube no está actualizada.`, 'tabla',
+      `Avisa a quien administra DocuMentor. Para quien administra la nube: ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor. Detalle: ${detalle}`, estado, codigo)
   }
   if (estado === 404 || codigo === 'PGRST205' || codigo === '42P01') {
     return codigo
-      ? new ErrorNube(`No existe la tabla «${tabla}» en Supabase (${estado}).`, 'tabla',
-        `Ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor del proyecto para crear las tablas.`, estado, codigo)
-      : new ErrorNube(`La URL no responde como una API de Supabase (${estado}).`, 'url',
-        'Usa solo la URL del proyecto (https://<id>.supabase.co), sin rutas adicionales.', estado, codigo)
+      ? new ErrorNube(`A la base de datos de la nube le falta una parte (${tabla}).`, 'tabla',
+        `Avisa a quien administra DocuMentor. Para quien administra la nube: ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor.`, estado, codigo)
+      : new ErrorNube(`La dirección de la nube no es correcta (código ${estado}).`, 'url',
+        'Avisa a quien administra DocuMentor. Para quien administra la nube: usa solo la URL del proyecto (https://<id>.supabase.co).', estado, codigo)
   }
   if (estado >= 500) {
-    return new ErrorNube(`El servidor de Supabase respondió ${estado}: ${detalle}`, 'servidor',
-      'Puede ser una falla temporal o un proyecto en pausa (el plan gratuito se pausa tras días sin uso). Revisa el panel de Supabase.', estado, codigo)
+    return new ErrorNube(`La nube tuvo una falla (código ${estado}).`, 'servidor',
+      'Puede ser algo pasajero: inténtalo más tarde. Si sigue, avisa a quien administra DocuMentor (el plan gratuito se pausa tras días sin uso).', estado, codigo)
   }
-  return new ErrorNube(`Supabase respondió ${estado}: ${detalle}`, 'otro', null, estado, codigo)
+  return new ErrorNube(`La nube respondió con un error (código ${estado}): ${detalle}`, 'otro', null, estado, codigo)
 }
 
 async function peticion(ctx: Ctx, metodo: string, rutaYConsulta: string, cuerpo?: unknown, prefer?: string): Promise<any> {
@@ -319,7 +320,9 @@ function filaPreferencias(ctx: Ctx, v21: boolean): Record<string, unknown> {
   if (v21) {
     fila.escala_texto = prefs.escalaFuente
     // El tema completo (crema, pizarra, terracota) viaja aquí porque «tema» es claro/oscuro para la v1.2.
-    fila.layout_modulos = { orden: normalizarLayout(prefs.layoutModulos), tema: temaDe(prefs) }
+    // «orden» (lista plana) lo leen las versiones 2.1 y 2.2; «columnas» guarda los paneles apilados (v2.3).
+    const columnas = normalizarDistribucion(prefs.layoutModulos)
+    fila.layout_modulos = { orden: aplanar(columnas), columnas, tema: temaDe(prefs) }
     if (ctx.userId) fila.user_id = ctx.userId
   }
   return fila
@@ -335,7 +338,7 @@ export function preferenciasDesdeFila(f: any): Partial<Preferencias> {
     cambio.modeloPreferido = f.modelo_preferido
   }
   const lm = f?.layout_modulos
-  if (lm && Array.isArray(lm.orden)) cambio.layoutModulos = normalizarLayout(lm.orden)
+  if (lm && (Array.isArray(lm.columnas) || Array.isArray(lm.orden))) cambio.layoutModulos = normalizarDistribucion(Array.isArray(lm.columnas) ? lm.columnas : lm.orden)
   if (lm && TEMAS.includes(lm.tema as Tema)) cambio.tema = lm.tema as Tema
   else if (f?.tema === 'claro' || f?.tema === 'oscuro') cambio.tema = f.tema === 'claro' ? 'crema' : 'pizarra'
   if (cambio.tema) cambio.escena = esTemaClaro(cambio.tema) ? 'amanecer' : 'noche'
@@ -379,7 +382,7 @@ async function prepararCuenta(ctx: Ctx): Promise<void> {
     await peticion(ctx, 'PATCH', `${tabla}?${filtro}`, { user_id: ctx.userId }, 'return=minimal')
   }
   reclamados.add(clave)
-  registrarEvento('cuenta', 'ok', 'Este equipo quedó vinculado a la cuenta y sus respaldos se asignaron a ella.')
+  registrarEvento('cuenta', 'ok', 'Este equipo quedó unido a tu cuenta y sus respaldos ahora están en ella.')
 }
 
 /**
@@ -408,8 +411,8 @@ async function subirLote(ctx: Ctx, lote: Cuaderno[], omitidos: Cuaderno[], v21: 
   }
   if (!subidos.length && omitidos.length === lote.length && lote.length > 1) {
     // Ninguno pasó: no es un conflicto puntual sino las políticas mismas.
-    throw new ErrorNube(`Las políticas RLS de Supabase rechazaron todos los cuadernos (${TABLA_CUADERNOS}).`, 'rls',
-      `Ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor: crea las políticas por cuenta y por dispositivo (x-device-id).`)
+    throw new ErrorNube(`La nube no dio permiso para guardar ninguno de tus cuadernos.`, 'rls',
+      `Avisa a quien administra DocuMentor. Para quien administra la nube: ejecuta ${ARCHIVO_ESQUEMA} en el SQL Editor (políticas RLS por cuenta y por equipo).`)
   }
   return subidos
 }
@@ -445,7 +448,7 @@ async function ejecutar(): Promise<ResultadoSincronizacion> {
   if (!nubeConfigurada(cfg)) {
     return cfg.problema
       ? { estado: 'error', mensaje: cfg.problema, fecha: Date.now() }
-      : { estado: 'desactivada', mensaje: 'Sin credenciales de Supabase: modo 100 % local.', fecha: Date.now() }
+      : { estado: 'desactivada', mensaje: 'La nube no está configurada: tus cuadernos se guardan solo en este equipo.', fecha: Date.now() }
   }
   const estado = cargarEstado(cfg)
   let subidos = 0, intentos = 0, eliminados = 0, restaurados = 0, actualizados = 0
@@ -459,9 +462,10 @@ async function ejecutar(): Promise<ResultadoSincronizacion> {
     if (ctx.userId && !v21) {
       // Sin el esquema v2.1 la base no conoce user_id: se respalda como dispositivo y se avisa.
       ctx = ctxAnonimo
-      avisoEsquema = ` La cuenta aún no puede usarse: falta ejecutar ${ARCHIVO_ESQUEMA} en Supabase (se respaldó como dispositivo).`
+      avisoEsquema = ` Tu cuenta aún no puede usarse porque la base de datos de la nube no está actualizada; se respaldó solo para este equipo (quien administra DocuMentor debe ejecutar ${ARCHIVO_ESQUEMA}).`
     }
     if (ctx.userId) await prepararCuenta(ctx)
+    if (ctx.userId) await subirFotoPendiente(ctx).catch(() => { /* se reintenta en la siguiente */ })
 
     // 1. Borrados pendientes (con cuenta se marcan como eliminados para que los otros equipos lo sepan)
     for (const id of [...estado.eliminacionesPendientes]) {
@@ -579,7 +583,7 @@ async function ejecutar(): Promise<ResultadoSincronizacion> {
     if (omitidos.length) {
       const nombres = omitidos.slice(0, 3).map((c) => `«${c.titulo}»`).join(', ') + (omitidos.length > 3 ? '…' : '')
       mensaje += ` ${omitidos.length === 1 ? 'Se omitió 1 cuaderno que' : `Se omitieron ${omitidos.length} cuadernos que`} ya está${omitidos.length === 1 ? '' : 'n'} ` +
-        `respaldado${omitidos.length === 1 ? '' : 's'} desde otro dispositivo: ${nombres}. Si es la v1.2 de este equipo, en Configuración usa «Vincular con la v1.2».`
+        `respaldado${omitidos.length === 1 ? '' : 's'} desde otro equipo: ${nombres}. Si es la versión anterior (v1.2) en esta computadora, en Configuración usa «Unir con la versión anterior (v1.2)».`
     }
     mensaje += avisoEsquema
     registrarEvento('nube', avisoEsquema || omitidos.length ? 'info' : 'ok', `Sincronización${ctx.userId ? ' con cuenta' : ''}: ${mensaje}`)
@@ -600,7 +604,7 @@ async function ctxConCuenta(): Promise<Ctx> {
   if (!nubeConfigurada(cfg)) throw new Error('Supabase no está configurado en esta versión.')
   const ctx = await contexto(cfg)
   if (!ctx.userId) throw new Error('Inicia sesión para ver los cuadernos de tus otros equipos.')
-  if (!(await detectarEsquema(ctx))) throw new Error(`Falta ejecutar ${ARCHIVO_ESQUEMA} en el SQL Editor de Supabase.`)
+  if (!(await detectarEsquema(ctx))) throw new Error(`La base de datos de la nube no está actualizada (quien administra DocuMentor debe ejecutar ${ARCHIVO_ESQUEMA}).`)
   return ctx
 }
 
@@ -625,7 +629,47 @@ export async function estadoCuenta(): Promise<EstadoCuenta> {
   if (!sesion) return { sesion: null, esquemaV21, dispositivos: [] }
   let dispositivos: DispositivoUsuario[] = []
   try { dispositivos = await listarDispositivos() } catch { /* sin red o sin esquema */ }
+  // Foto de perfil puesta desde otro equipo: se trae una vez y se guarda aquí (v2.3)
+  if (fotoLocal(sesion.id) === undefined) {
+    try {
+      const ctx = await ctxConCuenta()
+      const filas: any[] = await peticion(ctx, 'GET', `perfiles?select=avatar_url&id=eq.${cod(sesion.id)}`)
+      const foto = fotoMostrable(filas[0]?.avatar_url)
+      if (foto) guardarFotoLocal(sesion.id, foto)
+    } catch { /* sin red: se intenta la próxima vez */ }
+  }
   return { sesion: publica(sesionLocal()), esquemaV21, dispositivos }
+}
+
+/**
+ * Pone o quita la foto de perfil (v2.3). Siempre queda en este equipo; si hay red y esquema v2.1, también en
+ * public.perfiles para que se vea en los demás equipos de la cuenta.
+ */
+export async function cambiarFotoPerfil(foto: unknown): Promise<{ sesion: SesionUsuarioPublica; mensaje: string }> {
+  const valida = validarFoto(foto)
+  const t = await sesionVigente()
+  if (!t) throw new Error('Inicia sesión para poner una foto de perfil.')
+  guardarFotoLocal(t.usuario.id, valida)
+  let mensaje = valida ? 'Foto de perfil actualizada.' : 'Foto de perfil quitada.'
+  try {
+    const ctx = await ctxConCuenta()
+    await peticion(ctx, 'PATCH', `perfiles?id=eq.${cod(t.usuario.id)}`, { avatar_url: valida }, 'return=minimal')
+  } catch {
+    mensaje += ' Se guardó en este equipo; se verá en tus otros equipos cuando haya conexión con la nube.'
+    pendienteFoto = true
+  }
+  registrarEvento('cuenta', 'ok', mensaje)
+  return { sesion: publica(t)!, mensaje }
+}
+
+/** Si la foto no se pudo subir, se reintenta en la siguiente sincronización con cuenta. */
+let pendienteFoto = false
+async function subirFotoPendiente(ctx: Ctx): Promise<void> {
+  if (!pendienteFoto || !ctx.userId) return
+  const foto = fotoLocal(ctx.userId)
+  if (foto === undefined) return
+  await peticion(ctx, 'PATCH', `perfiles?id=eq.${cod(ctx.userId)}`, { avatar_url: foto }, 'return=minimal')
+  pendienteFoto = false
 }
 
 /** Cuadernos de la cuenta que no están en este equipo o cuya copia en la nube es más reciente. */

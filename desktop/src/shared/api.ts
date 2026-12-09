@@ -28,6 +28,8 @@ export interface ApiDocuMentor {
     reenviar(correo: string): Promise<Respuesta<{ mensaje: string }>>
     /** Cambia la contraseña de la sesión actual (tras abrir el enlace de recuperación). */
     cambiarContrasena(nueva: string): Promise<Respuesta<{ mensaje: string }>>
+    /** Pone (data URL JPEG/PNG/WebP pequeño) o quita (null) la foto de perfil (v2.3). */
+    cambiarFoto(foto: string | null): Promise<Respuesta<ResultadoAuth>>
     /** Avisa cuando Windows abre la app con un enlace documentor://auth del correo. Devuelve la función para dejar de escuchar. */
     alEnlace(cb: (evento: EventoEnlaceAuth) => void): () => void
     /** Envía el correo de recuperación de Supabase. */

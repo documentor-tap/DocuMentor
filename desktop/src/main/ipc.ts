@@ -12,7 +12,7 @@ import { EXTENSION_EXPORTACION, nombreExportacion, prepararImportacion } from '@
 import { calcularEstadisticas } from '@shared/estadisticas'
 import { evaluar } from './ai/evaluador'
 import { estadoOllama } from './ai/ollama'
-import { MODULOS } from '@shared/layout'
+import { MODULOS, normalizarDistribucion } from '@shared/layout'
 import { revisarTanda } from '@shared/validacion'
 import * as cfg from './configuracion'
 import * as almacen from './cuadernos'
@@ -93,6 +93,7 @@ export function registrarIpc(): void {
   ipcMain.handle('auth:verificar', (_e, correo, codigo) => envolver(() => auth.confirmarCuenta(texto(correo, 254), texto(codigo, 40))))
   ipcMain.handle('auth:reenviar', (_e, correo) => envolver(() => auth.reenviarCodigo(texto(correo, 254))))
   ipcMain.handle('auth:cambiar-contrasena', (_e, nueva) => envolver(() => auth.cambiarContrasena(texto(nueva, 200))))
+  ipcMain.handle('auth:foto', (_e, foto) => envolver(() => nube.cambiarFotoPerfil(foto)))
   ipcMain.handle('auth:pedir-recuperacion', (_e, correo) => envolver(() => auth.pedirRecuperacion(texto(correo, 254))))
   ipcMain.handle('auth:recuperar', (_e, correo, codigo, contrasena) =>
     envolver(() => auth.recuperar(texto(correo, 254), texto(codigo, 2000), texto(contrasena, 200))))
@@ -352,7 +353,7 @@ export function registrarIpc(): void {
     if (typeof p?.escalaFuente === 'number') limpio.escalaFuente = p.escalaFuente
     if (p?.densidad === 'comoda' || p?.densidad === 'compacta') limpio.densidad = p.densidad
     if (p?.modeloPreferido === null || (typeof p?.modeloPreferido === 'string' && cfg.esModeloGratis(p.modeloPreferido))) limpio.modeloPreferido = p.modeloPreferido
-    if (Array.isArray(p?.layoutModulos) && p.layoutModulos.every((m: unknown) => MODULOS.includes(m as never))) limpio.layoutModulos = p.layoutModulos
+    if (Array.isArray(p?.layoutModulos) && p.layoutModulos.flat().every((m: unknown) => MODULOS.includes(m as never))) limpio.layoutModulos = normalizarDistribucion(p.layoutModulos)
     if (p?.ollama && typeof p.ollama === 'object') {
       const modelo = typeof p.ollama.modelo === 'string' && p.ollama.modelo.trim() ? texto(p.ollama.modelo, 200).trim() : null
       limpio.ollama = { activo: p.ollama.activo === true, modelo }

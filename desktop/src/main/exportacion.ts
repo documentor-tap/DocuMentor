@@ -130,6 +130,6 @@ export async function leerArchivoImportacion(ruta: string): Promise<unknown> {
   try {
     return JSON.parse(texto)
   } catch {
-    throw new Error('El archivo no es un JSON válido.')
+    throw new Error('El archivo no es un cuaderno exportado de DocuMentor.')
   }
 }

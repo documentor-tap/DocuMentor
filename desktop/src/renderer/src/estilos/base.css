@@ -382,6 +382,7 @@ kbd {
 .engine { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 10px 10px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--n2); color: var(--n8); }
 .engine svg { color: var(--warn); }
 .engine span { flex: 1; }
+.w-ayuda { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; color: var(--n8); font-size: 13px; }
 .engine b { color: var(--n10); font-weight: 500; }
 
 /* ---------- Barra de estado ---------- */

@@ -40,6 +40,7 @@ export function Asistente() {
         <button className="iconbtn as-rail-abrir" onClick={() => alternarAsistente(true)} aria-label="Mostrar el asistente (Ctrl J)" title="Mostrar el asistente · Ctrl J">
           <PanelRightOpen size={18} />
         </button>
+        <button className="plegado-nombre" onClick={() => alternarAsistente(true)} tabIndex={-1} aria-hidden="true" title="Mostrar el asistente · Ctrl J">Asistente</button>
         <button className="iconbtn as-rail-icono" onClick={() => alternarAsistente(true)} aria-label="Abrir el asistente" title="Asistente de estudio">
           {ocupado ? <RefreshCw size={17} className="girando" /> : <Sparkles size={17} />}
         </button>

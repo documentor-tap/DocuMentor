@@ -81,15 +81,15 @@ export function EstadoSistema() {
       {!e ? <p className="ajuste-nota">Leyendo el estado…</p> : (
         <div className="bento">
           <article className="bento-card bc-ia">
-            <h3><Tile color="c-blue"><Cpu size={15} /></Tile>Motor de IA</h3>
+            <h3><Tile color="c-blue"><Cpu size={15} /></Tile>Inteligencia artificial</h3>
             <p className="bento-grande">{e.ia.proveedor}</p>
             <dl className="bento-datos">
               <div><dt>Modo</dt><dd>{e.ia.modo === 'auto' ? 'Automático (recomendado)' : 'Modelo fijo'}</dd></div>
               <div><dt>Modelo</dt><dd className="mono">{ultimoModelo ?? e.ia.modelo}</dd></div>
-              <div><dt>Latencia</dt><dd className="num">{e.ia.latenciaMs !== null ? `${(e.ia.latenciaMs / 1000).toFixed(1)} s · ${hace(e.ia.ultimaPeticion)}` : 'sin peticiones aún'}</dd></div>
-              <div><dt>Cuota gratis</dt><dd className="num">{cuota && cuota.limiteHoy >= 0 ? `${cuota.usadasHoy} de ${cuota.limiteHoy} hoy` : cuota ? 'sin límite informado' : '—'}</dd></div>
+              <div><dt>Tiempo de respuesta</dt><dd className="num">{e.ia.latenciaMs !== null ? `${(e.ia.latenciaMs / 1000).toFixed(1)} s · ${hace(e.ia.ultimaPeticion)}` : 'aún no se ha usado'}</dd></div>
+              <div><dt>Usos gratis</dt><dd className="num">{cuota && cuota.limiteHoy >= 0 ? `${cuota.usadasHoy} de ${cuota.limiteHoy} hoy` : cuota ? 'sin límite informado' : '—'}</dd></div>
             </dl>
-            <button className="btn ghost" onClick={() => set({ estadoAbierto: false, configAbierta: true })}>Configurar IA</button>
+            <button className="btn ghost" onClick={() => { set({ estadoAbierto: false }); useApp.getState().abrirConfig('ia') }}>Configurar IA</button>
           </article>
 
           <article className="bento-card bc-disco">
@@ -98,21 +98,21 @@ export function EstadoSistema() {
             <dl className="bento-datos">
               <div><dt>Carpeta</dt><dd className="mono ruta" title={e.almacen.carpeta}>{e.almacen.carpeta}</dd></div>
               <div><dt>Guardado</dt><dd>{textoGuardado}</dd></div>
-              <div><dt>Índice</dt><dd className={e.almacen.indiceOk ? 'ok' : 'aviso'}>
+              <div><dt>Lista de cuadernos</dt><dd className={e.almacen.indiceOk ? 'ok' : 'aviso'}>
                 {e.almacen.indiceOk ? <CircleCheck size={14} /> : <CircleAlert size={14} />}{e.almacen.detalleIndice}
               </dd></div>
             </dl>
-            {!e.almacen.predeterminada && <p className="bento-nota">Carpeta personalizada: la v1.2 (Java) no ve estos cuadernos.</p>}
+            {!e.almacen.predeterminada && <p className="bento-nota">Carpeta personalizada: la versión anterior (v1.2) no ve estos cuadernos.</p>}
           </article>
 
           <article className="bento-card bc-nube">
-            <h3><Tile color="c-violet"><Cloud size={15} /></Tile>Nube (Supabase)</h3>
+            <h3><Tile color="c-violet"><Cloud size={15} /></Tile>Nube</h3>
             <p className="bento-grande">{textoNube}</p>
             <dl className="bento-datos">
               <div><dt>Servidor</dt><dd className="mono">{e.nube.host ?? '—'}</dd></div>
-              <div><dt>{e.nube.cuenta ? 'Cuenta' : 'Dispositivo'}</dt><dd className="mono">{e.nube.cuenta ?? (e.nube.idDispositivo ? `${e.nube.idDispositivo.slice(0, 8)}…` : '—')}</dd></div>
+              <div><dt>{e.nube.cuenta ? 'Cuenta' : 'Equipo'}</dt><dd className="mono">{e.nube.cuenta ?? (e.nube.idDispositivo ? `${e.nube.idDispositivo.slice(0, 8)}…` : '—')}</dd></div>
               <div><dt>Última sincronización</dt><dd>{hace(e.nube.ultimaSincronizacion)}</dd></div>
-              <div><dt>Esquema</dt><dd>{e.nube.esquemaV21 === null ? 'sin revisar' : e.nube.esquemaV21 ? 'v2.1 (cuentas)' : 'v1.2 (por dispositivo)'}</dd></div>
+              <div><dt>Base de datos</dt><dd>{e.nube.esquemaV21 === null ? 'sin revisar' : e.nube.esquemaV21 ? 'lista para cuentas' : 'versión anterior (solo por equipo)'}</dd></div>
             </dl>
             {sinc && sinc.estado !== 'al_dia' && sinc.estado !== 'sincronizando' && <p className="bento-nota error">{sinc.mensaje}</p>}
             <div className="fila acciones">
@@ -128,7 +128,7 @@ export function EstadoSistema() {
             {e.eventos.length ? (
               <ol className="eventos">
                 {e.eventos.slice(0, 12).map((ev, i) => (
-                  <li key={`${ev.fecha}-${i}`} className={ev.nivel}>
+                  <li key={`${ev.fecha}-${i}`} className={`ev-${ev.nivel}`}>
                     {ev.nivel === 'error' ? <CircleAlert size={14} /> : ev.nivel === 'ok' ? <CircleCheck size={14} /> : <Info size={14} />}
                     <span className="num ev-hora">{hora(ev.fecha)}</span>
                     <span className="ev-area">{ETIQUETA_AREA[ev.area]}</span>

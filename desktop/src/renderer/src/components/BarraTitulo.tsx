@@ -1,13 +1,12 @@
 import { ChartNoAxesColumn, FilePlus2, GraduationCap, LayoutTemplate, Moon, Search, Settings, Sun } from 'lucide-react'
 import { claveCuaderno, esTemaClaro, temaDe } from '@shared/material'
-import { esLayoutOriginal } from '@shared/layout'
-import { useApp } from '../store'
+import { usarDisenoOriginal, useApp } from '../store'
 import { useBarraCompacta } from './ui'
 import { PildoraEstado } from './EstadoSistema'
 import { BotonPerfil } from './Perfil'
 
 /** Versión de respaldo si el proceso principal aún no la informó (se mantiene igual a package.json). */
-export const VERSION_APP = '2.2.1'
+export const VERSION_APP = '2.3.0'
 
 export function BarraTitulo() {
   const cuaderno = useApp((s) => s.cuaderno)
@@ -19,7 +18,7 @@ export function BarraTitulo() {
   const tema = temaDe(preferencias)
   const buscador = useBarraCompacta<HTMLButtonElement>([preferencias?.escalaFuente])
   const claro = esTemaClaro(tema)
-  const original = esLayoutOriginal(preferencias?.layoutModulos)
+  const original = usarDisenoOriginal()
 
   // El botón alterna entre el último tema claro (crema o terracota) y el oscuro pizarra
   const alternarModo = () => {
@@ -45,7 +44,7 @@ export function BarraTitulo() {
           : <span style={{ color: 'var(--n8)' }}>Sin cuaderno abierto</span>}
       </div>
       <div className="tb-right">
-        <button className="cmdk" ref={buscador} onClick={() => set({ paletaAbierta: true })} aria-label="Buscar o ejecutar un comando (Ctrl K)">
+        <button className="cmdk" ref={buscador} data-tour="buscar" onClick={() => set({ paletaAbierta: true })} aria-label="Buscar o ejecutar un comando (Ctrl K)">
           <Search size={15} /><span>Buscar o ejecutar…</span><kbd>Ctrl K</kbd>
         </button>
         <button className="btn tb-agregar" onClick={() => abrirAgregarFuentes('principal')} data-tour="agregar-fuentes"
@@ -58,7 +57,7 @@ export function BarraTitulo() {
             <LayoutTemplate size={16} />
           </button>
         )}
-        <button className="iconbtn" onClick={() => set({ progresoAbierto: true })} aria-label="Mi Progreso" title="Mi Progreso · racha, promedios y tarjetas dominadas">
+        <button className="iconbtn" data-tour="progreso" onClick={() => set({ progresoAbierto: true })} aria-label="Mi Progreso" title="Mi Progreso · racha, promedios y tarjetas dominadas">
           <ChartNoAxesColumn size={16} />
         </button>
         <button className="iconbtn" onClick={() => set({ tutorialAbierto: true })} aria-label="Tutorial y guía" title="Tutorial / Guía">
@@ -69,7 +68,7 @@ export function BarraTitulo() {
           {claro ? <Moon size={16} /> : <Sun size={16} />}
         </button>
         <BotonPerfil />
-        <button className="iconbtn" onClick={() => set({ configAbierta: true })} aria-label="Configuración" title="Configuración">
+        <button className="iconbtn" data-tour="config" onClick={() => useApp.getState().abrirConfig()} aria-label="Configuración" title="Configuración">
           <Settings size={16} />
         </button>
       </div>

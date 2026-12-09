@@ -60,10 +60,10 @@ export async function cargar(id: string): Promise<Cuaderno> {
   try {
     json = JSON.parse(await readFile(ruta, 'utf8'))
   } catch (e) {
-    throw new Error(`El cuaderno ${id}.json está dañado: ${(e as Error).message}`)
+    throw new Error(`El archivo del cuaderno ${id} está dañado y no se pudo abrir.`)
   }
   const c = cuadernoDesdeJson(json)
-  if (c.id !== id) throw new Error(`El archivo ${id}.json pertenece a otro cuaderno.`)
+  if (c.id !== id) throw new Error(`El archivo del cuaderno ${id} tiene los datos de otro cuaderno.`)
   return c
 }
 

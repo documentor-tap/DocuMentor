@@ -8,6 +8,7 @@ import { ETIQUETA_TIPO } from '@shared/tipos'
 import { useApp } from '../store'
 import { Tile, type Color } from './ui'
 import { AsaModulo, useModulo } from './ZonaModulos'
+import { ControlLetra } from './ControlLetra'
 import { VistaFlashcards } from './VistaFlashcards'
 import { VistaExamen } from './VistaExamen'
 import { VistaMapa } from './VistaMapa'
@@ -22,14 +23,12 @@ const PESTANAS: TipoMaterial[] = ['flashcards', 'examen', 'mapa_mental', 'infogr
 export function Estudio() {
   const pestana = useApp((s) => s.pestana)
   const ampliado = useApp((s) => s.ampliado)
-  const escala = useApp((s) => s.preferencias?.escalaFuente ?? 1)
   const generando = useApp((s) => s.generando)
   const fuentesAbiertas = useApp((s) => s.fuentesAbiertas)
   const numFuentes = useApp((s) => (s.cuaderno?.documento ? 1 : 0) + (s.cuaderno?.contextos.length ?? 0))
   const modulo = useModulo('estudio')
-  const { setPestana, set, setPreferencias, alternarFuentes } = useApp.getState()
+  const { setPestana, set, alternarFuentes } = useApp.getState()
 
-  const cambiarEscala = (d: number) => setPreferencias({ escalaFuente: Math.round((escala + d) * 100) / 100 })
 
   return (
     <section className="col estudio" aria-label="Estudio" {...modulo}>
@@ -41,13 +40,7 @@ export function Estudio() {
         </button>
         <h2 className="studio-titulo">Estudio</h2>
         <div className="readctl">
-          <button className="iconbtn" onClick={() => cambiarEscala(-0.05)} disabled={escala <= 0.85} aria-label="Reducir texto" title="Reducir texto">
-            <span className="aa">A−</span>
-          </button>
-          <span className="val num">{Math.round(escala * 100)} %</span>
-          <button className="iconbtn" onClick={() => cambiarEscala(0.05)} disabled={escala >= 1.4} aria-label="Aumentar texto" title="Aumentar texto">
-            <span className="aa grande">A+</span>
-          </button>
+          <ControlLetra panel="estudio" className="anidado" />
           <button className="iconbtn" onClick={() => set({ ampliado: !ampliado })} aria-label={ampliado ? 'Mostrar paneles' : 'Ampliar resultados'}
             title={ampliado ? 'Mostrar paneles' : 'Ampliar resultados'}>
             {ampliado ? <Minimize2 size={16} /> : <Maximize2 size={16} />}

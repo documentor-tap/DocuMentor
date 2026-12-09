@@ -81,9 +81,13 @@ try {
   await w.keyboard.press('Control+N')
   await w.waitForSelector('[data-modulo="asistente"]', { timeout: 8000 })
   if (await w.locator('[data-modulo="kardex"] .asistente').count()) fallo('El asistente sigue dentro del Kárdex')
-  const ordenDe = () => w.evaluate(() => ['kardex', 'fuentes', 'estudio', 'asistente'].map((m) => {
-    const e = document.querySelector(`[data-modulo="${m}"]`); return e ? Number(getComputedStyle(e).order) : null
-  }))
+  // Orden visual (de izquierda a derecha); la ventana es una cuadrícula y ya no usa la propiedad CSS order
+  const ordenDe = () => w.evaluate(() => (() => {
+    const ms = ['kardex', 'fuentes', 'estudio', 'asistente']
+    const cajas = ms.map((m) => { const e = document.querySelector(`[data-modulo="${m}"]`); const r = e?.getBoundingClientRect(); return r ? [m, Math.round(r.left), Math.round(r.top)] : [m, null, null] })
+    const vis = cajas.filter((c) => c[1] !== null).sort((a, b) => a[1] - b[1] || a[2] - b[2])
+    return cajas.map(([m]) => { const i = vis.findIndex((c) => c[0] === m); return i < 0 ? null : i })
+  })())
   ok('orden-inicial', await ordenDe())
   await foto('c01-asistente-modulo')
   await w.locator('[data-modulo="asistente"] .asa-modulo').first().focus()
@@ -216,6 +220,23 @@ try {
   await abrirEnlace('documentor://auth#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired')
   await w.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast]')].some((t) => /ya se usó o venció/i.test(t.textContent)), null, { timeout: 10000 })
   ok('enlace-vencido', true)
+  // 6. Foto de perfil (v2.3): opcional, se pone desde el Perfil y se ve también en la barra de título
+  if (!(await w.locator('dialog[open] .perfil-cuenta').count())) await w.locator('.perfil-btn').click()
+  await w.waitForSelector('dialog[open] .perfil-foto')
+  if (await w.locator('.perfil-btn img.con-foto').count()) fallo('La cuenta nueva no debía tener foto')
+  await w.locator('dialog[open] .perfil-foto input[type="file"]').setInputFiles('resources/icon.png')
+  await w.waitForSelector('dialog[open] .perfil-foto img.con-foto', { timeout: 10000 })
+  await w.waitForSelector('.perfil-btn img.con-foto')
+  const subida = vistos.filter((v) => v.metodo === 'PATCH' && v.ruta === '/rest/v1/perfiles').pop()
+  if (!subida || !/^data:image\/jpeg;base64,/.test(subida.cuerpo?.avatar_url ?? '')) fallo('No se subió la foto a public.perfiles')
+  ok('foto-puesta', { bytes: subida.cuerpo.avatar_url.length })
+  await w.locator('dialog[open] .perfil-cab').screenshot({ path: join(salida, 'c11-foto-perfil.png') })
+  await w.locator('dialog[open] .perfil-foto').hover()
+  await w.getByRole('button', { name: 'Quitar foto de perfil' }).click()
+  await w.waitForSelector('dialog[open] .perfil-foto span.avatar', { timeout: 10000 })
+  const quitada = vistos.filter((v) => v.metodo === 'PATCH' && v.ruta === '/rest/v1/perfiles').pop()
+  if (quitada.cuerpo?.avatar_url !== null) fallo('No se quitó la foto en public.perfiles')
+  ok('foto-quitada', true)
   resultado.ok = true
 } catch (e) {
   resultado.ok = false

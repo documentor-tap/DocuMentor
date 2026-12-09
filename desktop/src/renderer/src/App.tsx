@@ -16,6 +16,8 @@ import { ModalAgregarFuentes } from './components/ModalAgregarFuentes'
 import { TutorialInteractivo } from './components/TutorialInteractivo'
 import { Estadisticas } from './components/Estadisticas'
 import { LimiteError } from './components/LimiteError'
+import { Doku } from './components/doku/Doku'
+import { DivisoresPaneles, useCuadriculaPrincipal, VistaPreviaDistribucion } from './components/ZonaModulos'
 
 const cerrar = (cambio: Parameters<ReturnType<typeof useApp.getState>['set']>[0]) => useApp.getState().set(cambio)
 
@@ -26,6 +28,7 @@ export function App() {
   const busqueda = useApp((s) => s.busqueda)
   const prefs = useApp((s) => s.preferencias)
   const ampliado = useApp((s) => s.ampliado)
+  const cuadricula = useCuadriculaPrincipal()
   const fuentesAbiertas = useApp((s) => s.fuentesAbiertas)
 
   useEffect(() => { useApp.getState().iniciar() }, [])
@@ -59,10 +62,15 @@ export function App() {
       if (e.ctrlKey && tecla === 'k') { e.preventDefault(); s.set({ paletaAbierta: !s.paletaAbierta }) }
       else if (e.ctrlKey && tecla === 'n') { e.preventDefault(); s.nuevoCuaderno() }
       else if (e.ctrlKey && tecla === 'o') { e.preventDefault(); abrirDocumento() }
-      else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.set({ configAbierta: true }) }
+      else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.abrirConfig() }
+      else if (e.ctrlKey && (e.key === '/' || e.code === 'NumpadDivide')) { e.preventDefault(); s.abrirConfig('atajos') }
       else if (e.ctrlKey && e.shiftKey && tecla === 'f') { e.preventDefault(); s.alternarFuentes() }
       else if (e.ctrlKey && tecla === 'b') { e.preventDefault(); s.alternarKardex() }
       else if (e.ctrlKey && tecla === 'j') { e.preventDefault(); s.alternarAsistente() }
+      // v2.3 · tamaño general del texto: Ctrl + (también Ctrl = y el + del teclado numérico), Ctrl −, Ctrl 0
+      else if (e.ctrlKey && !e.altKey && (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd')) { e.preventDefault(); s.cambiarEscalaGeneral(0.05) }
+      else if (e.ctrlKey && !e.altKey && (e.key === '-' || e.code === 'NumpadSubtract')) { e.preventDefault(); s.cambiarEscalaGeneral(-0.05) }
+      else if (e.ctrlKey && !e.altKey && (e.key === '0' || e.code === 'Numpad0')) { e.preventDefault(); s.cambiarEscalaGeneral('normal') }
     }
     window.addEventListener('keydown', h)
     const alCerrar = () => { useApp.getState().guardarAhora() }
@@ -75,7 +83,9 @@ export function App() {
   return (
     <div className="app">
       <LimiteError nombre="la barra de título" flotante><BarraTitulo /></LimiteError>
-      <div className={`main ${ampliado ? 'ampliado' : ''}`}>
+      <div className={`main ${ampliado ? 'ampliado' : ''}`} style={cuadricula}>
+        <VistaPreviaDistribucion />
+        <DivisoresPaneles />
         {!ampliado && <LimiteError nombre="el kárdex"><Kardex /></LimiteError>}
         {!listo ? null : sinCuadernos ? <Bienvenida /> : cuaderno ? (
           <>
@@ -99,6 +109,7 @@ export function App() {
       <LimiteError nombre="el perfil" flotante alReintentar={() => cerrar({ perfilAbierto: false })}><Perfil /></LimiteError>
       <LimiteError nombre="agregar fuentes" flotante alReintentar={() => cerrar({ agregarFuentes: null })}><ModalAgregarFuentes /></LimiteError>
       <LimiteError nombre="Mi Progreso" flotante alReintentar={() => cerrar({ progresoAbierto: false })}><Estadisticas /></LimiteError>
+      <LimiteError nombre="Doku" flotante alReintentar={() => useApp.getState().alternarDoku('dokuVisible', false)}><Doku /></LimiteError>
       <LimiteError nombre="el tutorial" flotante alReintentar={() => cerrar({ tutorialAbierto: false })}><TutorialInteractivo /></LimiteError>
       <Toaster position="bottom-right" offset={{ bottom: 18, right: 18 }} theme={esTemaClaro(temaDe(prefs)) ? 'light' : 'dark'} visibleToasts={2} expand={false}
         toastOptions={{ className: 'toast-dm' }} closeButton />

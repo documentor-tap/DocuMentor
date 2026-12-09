@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useApp, avisarError, valor } from '../store'
 import { Tecla } from './ui'
 import { Esqueleto, Vacio } from './Estudio'
+import { avisarDoku } from './doku/eventos'
 
 export function VistaFlashcards() {
   const tarjetas = useApp((s) => s.cuaderno!.flashcards)
@@ -69,6 +70,7 @@ export function VistaFlashcards() {
 
   const calificar = (nivel: NivelTarjeta) => {
     const sale = soloPendientes && nivel !== 'dificil'
+    avisarDoku(nivel === 'dificil' ? 'fallo' : 'acierto')
     modificar((c) => ({ ...c, flashcards: c.flashcards.map((x, i) => (i === real ? { ...x, nivel, repasadaEn: new Date().toISOString() } : x)) }))
     // En «Pendientes» la tarjeta calificada sale de la lista: la siguiente ocupa su lugar.
     const ultima = pos >= visibles.length - 1
