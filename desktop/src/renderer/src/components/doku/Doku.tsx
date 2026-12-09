@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { useApp } from '../../store'
-import { CAPAS } from './sprites'
+import { CAPAS, OJOS } from './sprites'
 import { escucharDoku } from './eventos'
 
 export const TAMANO_DOKU = 56
@@ -112,10 +112,10 @@ export function Doku() {
         cuadro = 0
         const r = raiz.current?.getBoundingClientRect()
         if (!r || !pupila.current) return
-        const cx = r.left + r.width / 2, cy = r.top + r.height * (27 / 64)
+        const cx = r.left + r.width / 2, cy = r.top + r.height * OJOS.centroY
         const dx = e.clientX - cx, dy = e.clientY - cy
         const d = Math.hypot(dx, dy) || 1
-        const max = 3 * (TAMANO_DOKU / 64) * Math.min(1, d / 120)
+        const max = OJOS.recorrido * TAMANO_DOKU * Math.min(1, d / 120)
         pupila.current.style.transform = `translate(${((dx / d) * max).toFixed(2)}px, ${((dy / d) * max).toFixed(2)}px)`
       })
     }
@@ -239,7 +239,10 @@ export function Doku() {
           <img src={CAPAS.base} alt="" draggable={false} className="doku-capa" style={{ zIndex: 1 }} />
           {ojosAbiertos && <>
             <img src={CAPAS.cuenca} alt="" draggable={false} className="doku-capa" style={{ zIndex: 2 }} />
-            <img ref={pupila} src={CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" style={{ zIndex: 3 }} />
+            {/* La cuenca recorta a la pupila: aunque se mueva, nunca sale del ojo */}
+            <span className="doku-capa doku-mascara-ojos" style={{ zIndex: 3, maskImage: `url("${CAPAS.cuenca}")`, WebkitMaskImage: `url("${CAPAS.cuenca}")` }}>
+              <img ref={pupila} src={CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" />
+            </span>
             <img src={CAPAS.contorno} alt="" draggable={false} className="doku-capa" style={{ zIndex: 4 }} />
           </>}
           {expresion === 'parpadeo' && <img src={CAPAS.parpadeo} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}

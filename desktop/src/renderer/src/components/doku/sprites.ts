@@ -29,18 +29,18 @@ const svg = (cuerpo: string) =>
 
 // Dibujo provisional: una hoja de papel con esquina doblada (azul marino, arena y beige de DocuMentor).
 const TINTA = '#253754', PAPEL = '#F4EEE6', ARENA = '#D89C6C'
-const OJOS = 'M17 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0ZM35 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0Z'
+const CONTORNO_OJOS = 'M17 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0ZM35 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0Z'
 const PROVISIONAL: Record<CapaDoku, string> = {
   base: svg(`<path d="M12 8h30l12 12v32a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V14a6 6 0 0 1 2-6Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M42 8v8a4 4 0 0 0 4 4h8" fill="none" stroke="${TINTA}" stroke-width="2.4" stroke-linejoin="round"/>
     <ellipse cx="16" cy="39" rx="4" ry="2.4" fill="${ARENA}" opacity=".55"/><ellipse cx="48" cy="39" rx="4" ry="2.4" fill="${ARENA}" opacity=".55"/>
     <path d="M28 40q4 3 8 0" fill="none" stroke="${TINTA}" stroke-width="2.2" stroke-linecap="round"/>
     <path d="M18 48h28M18 52h18" stroke="${TINTA}" stroke-width="1.6" stroke-linecap="round" opacity=".25"/>`),
-  cuenca: svg(`<path d="${OJOS}" fill="#fff"/>`),
+  cuenca: svg(`<path d="${CONTORNO_OJOS}" fill="#fff"/>`),
   pupila: svg(`<circle cx="23" cy="27" r="3.4" fill="${TINTA}"/><circle cx="41" cy="27" r="3.4" fill="${TINTA}"/>
     <circle cx="24.2" cy="25.6" r="1.1" fill="#fff"/><circle cx="42.2" cy="25.6" r="1.1" fill="#fff"/>`),
   // Marco: papel alrededor de las cuencas (agujeros) que tapa la pupila si se sale, más el borde del ojo.
-  contorno: svg(`<path d="M10 14h44v24H10Z${OJOS}" fill="${PAPEL}" fill-rule="evenodd"/><path d="${OJOS}" fill="none" stroke="${TINTA}" stroke-width="2"/>`),
+  contorno: svg(`<path d="M10 14h44v24H10Z${CONTORNO_OJOS}" fill="${PAPEL}" fill-rule="evenodd"/><path d="${CONTORNO_OJOS}" fill="none" stroke="${TINTA}" stroke-width="2"/>`),
   parpadeo: svg(`<path d="M10 14h44v24H10Z" fill="${PAPEL}"/><path d="M17 27q6 4 12 0M35 27q6 4 12 0" fill="none" stroke="${TINTA}" stroke-width="2.4" stroke-linecap="round"/>`),
   feliz: svg(`<path d="M10 14h44v24H10Z" fill="${PAPEL}"/><path d="M17 29q6-8 12 0M35 29q6-8 12 0" fill="none" stroke="${TINTA}" stroke-width="2.6" stroke-linecap="round"/>
     <path d="M26 38q6 8 12 0Z" fill="${TINTA}"/><path d="M29 41.5q3 2 6 0" fill="none" stroke="#E86F6F" stroke-width="2" stroke-linecap="round"/>`),
@@ -61,3 +61,11 @@ export const CAPAS: Record<CapaDoku, string> = Object.fromEntries(
 
 /** Cuántas capas usan el PNG del diseño (10 = arte completo). */
 export const CAPAS_CON_ARTE = (Object.keys(ARCHIVOS) as CapaDoku[]).filter((c) => !CAPAS[c].startsWith('data:image/svg')).length
+
+/**
+ * Geometría de los ojos, en fracciones del lienzo: altura del centro de los ojos y recorrido máximo de la pupila.
+ * Arte del diseño (lienzo 1052 px): ojos a 357 px de alto; la pupila se mueve hasta 28 px y la cuenca la recorta.
+ */
+export const OJOS = CAPAS_CON_ARTE === 10
+  ? { centroY: 357 / 1052, recorrido: 28 / 1052 }
+  : { centroY: 27 / 64, recorrido: 3 / 64 }
