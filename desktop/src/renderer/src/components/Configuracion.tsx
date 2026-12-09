@@ -138,10 +138,6 @@ export function Configuracion() {
               </div>
               <FilaLetraPanel panel="estudio" nombre="Texto de Estudio" />
               <FilaLetraPanel panel="fuentes" nombre="Texto de Fuentes" />
-              <p className="ajuste-nota ajuste-nota-fila">
-                Atajos: <kbd>Ctrl</kbd> <kbd>+</kbd> y <kbd>Ctrl</kbd> <kbd>−</kbd> cambian el texto de toda la app; <kbd>Ctrl</kbd> <kbd>0</kbd> lo regresa
-                a 100 %. Estudio y Fuentes también tienen A− / A+ en su barra. «Restaurar diseño original» regresa los dos a 100 %.
-              </p>
               <div className="fila">
                 <span>Densidad</span>
                 <div className="segmentado" role="radiogroup" aria-label="Densidad">
