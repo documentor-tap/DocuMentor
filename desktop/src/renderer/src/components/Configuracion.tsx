@@ -6,7 +6,7 @@ import {
 import type { CatalogoModelos, DiagnosticoNube, EstadoOllama, InfoAlmacen, ModoCambioCarpeta } from '@shared/tipos'
 import { formatearTamano, NOMBRE_TEMA, TEMAS, temaDe } from '@shared/material'
 import { toast } from 'sonner'
-import { avisarError, useApp, valor, type PestanaConfig, type TamanoDoku } from '../store'
+import { avisarError, DOKU_INICIAL, DOKU_MAX, DOKU_MIN, ESCALA_PANEL_MAX, ESCALA_PANEL_MIN, useApp, valor, type PanelConLetra, type PestanaConfig } from '../store'
 import { Dialogo, Tile, type Color } from './ui'
 
 const api = window.documentor
@@ -18,10 +18,6 @@ const PESTANAS: { id: PestanaConfig; nombre: string; Icono: typeof Palette; colo
   { id: 'nube', nombre: 'Nube', Icono: Cloud, color: 'c-teal' },
   { id: 'almacen', nombre: 'Almacenamiento', Icono: HardDrive, color: 'c-amber' },
   { id: 'privacidad', nombre: 'Privacidad', Icono: ShieldCheck, color: 'c-pink' }
-]
-
-const TAMANOS_DOKU: { id: TamanoDoku; nombre: string }[] = [
-  { id: 'pequeno', nombre: 'Pequeño' }, { id: 'mediano', nombre: 'Mediano' }, { id: 'grande', nombre: 'Grande' }
 ]
 
 export function Configuracion() {
@@ -133,11 +129,17 @@ export function Configuracion() {
             <section className="ajuste">
               <h3><Tile color="c-amber"><Type size={15} /></Tile>Lectura</h3>
               <div className="fila">
-                <span>Tamaño del texto</span>
-                <input type="range" min={0.85} max={1.4} step={0.05} value={prefs.escalaFuente} aria-label="Tamaño del texto"
+                <span>Texto de toda la app</span>
+                <input type="range" min={0.85} max={1.4} step={0.05} value={prefs.escalaFuente} aria-label="Tamaño del texto de toda la app"
                   onChange={(e) => setPreferencias({ escalaFuente: Number(e.target.value) })} />
                 <span className="num valor">{Math.round(prefs.escalaFuente * 100)} %</span>
               </div>
+              <FilaLetraPanel panel="estudio" nombre="Texto de Estudio" />
+              <FilaLetraPanel panel="fuentes" nombre="Texto de Fuentes" />
+              <p className="ajuste-nota ajuste-nota-fila">
+                Atajos: <kbd>Ctrl</kbd> <kbd>+</kbd> y <kbd>Ctrl</kbd> <kbd>−</kbd> cambian el texto de toda la app; <kbd>Ctrl</kbd> <kbd>0</kbd> lo regresa
+                a 100 %. Estudio y Fuentes también tienen A− / A+ en su barra. «Restaurar diseño original» regresa los dos a 100 %.
+              </p>
               <div className="fila">
                 <span>Densidad</span>
                 <div className="segmentado" role="radiogroup" aria-label="Densidad">
@@ -239,6 +241,19 @@ export function Configuracion() {
   )
 }
 
+/** v2.3 · Letra propia de un panel (Estudio o Fuentes), relativa al tamaño general. */
+function FilaLetraPanel({ panel, nombre }: { panel: PanelConLetra; nombre: string }) {
+  const escala = useApp((s) => s.escalaPanel[panel])
+  return (
+    <div className="fila">
+      <span>{nombre}</span>
+      <input type="range" min={ESCALA_PANEL_MIN} max={ESCALA_PANEL_MAX} step={0.05} value={escala} aria-label={`Tamaño del ${nombre.toLowerCase()}`}
+        onChange={(e) => useApp.getState().setEscalaPanel(panel, Number(e.target.value))} />
+      <span className="num valor">{Math.round(escala * 100)} %</span>
+    </div>
+  )
+}
+
 /** v2.3 · Doku, la mascota: mostrarla u ocultarla, su tamaño y su sonido al tocarla. */
 function SeccionDoku() {
   const visible = useApp((s) => s.dokuVisible)
@@ -261,11 +276,10 @@ function SeccionDoku() {
       {visible && <>
         <div className="fila">
           <span>Tamaño</span>
-          <div className="segmentado" role="radiogroup" aria-label="Tamaño de Doku">
-            {TAMANOS_DOKU.map((t) => (
-              <button key={t.id} role="radio" aria-checked={tamano === t.id} onClick={() => setDokuTamano(t.id)}>{t.nombre}</button>
-            ))}
-          </div>
+          <input type="range" min={DOKU_MIN} max={DOKU_MAX} step={4} value={tamano} aria-label="Tamaño de Doku" aria-valuetext={`${tamano} píxeles`}
+            onChange={(e) => setDokuTamano(Number(e.target.value))} />
+          <span className="num valor">{tamano} px</span>
+          {tamano !== DOKU_INICIAL && <button className="btn ghost sm" onClick={() => setDokuTamano(DOKU_INICIAL)} title="Volver al tamaño normal (56 px)">Normal</button>}
         </div>
         <div className="fila-interruptor doku-ajuste">
           <div className="ollama-texto">

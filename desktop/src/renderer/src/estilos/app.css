@@ -169,6 +169,8 @@ button:disabled { cursor: default; }
 .config-tab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--n10); font-weight: 600; }
 .config-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .config-panel { min-width: 0; min-height: 440px; }
+.ajuste-nota-fila { margin-top: 10px; }
+.ajuste-nota kbd { font: 600 11px/1 var(--font-mono, monospace); padding: 2px 5px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--n2); }
 .config-panel > .ajuste:first-child { padding-top: 8px; }
 @media (max-width: 760px) {
   .config { grid-template-columns: 1fr; gap: 8px; }

@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { claveCuaderno, NOMBRE_TEMA, TEMAS, temaDe } from '@shared/material'
-import { esLayoutOriginal } from '@shared/layout'
-import { useApp } from '../store'
+import { usarDisenoOriginal, useApp } from '../store'
 import { abrirDocumento } from './Fuentes'
 
 interface Comando { grupo: string; clave?: string; titulo: string; atajo?: string; ejecutar: () => void }
@@ -12,6 +11,7 @@ export function Paleta() {
   const lista = useApp((s) => s.lista)
   const cuaderno = useApp((s) => s.cuaderno)
   const preferencias = useApp((s) => s.preferencias)
+  const original = usarDisenoOriginal()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const entrada = useRef<HTMLInputElement>(null)
@@ -37,7 +37,7 @@ export function Paleta() {
     { grupo: 'Vista', titulo: 'Mostrar u ocultar cuadernos', atajo: 'Ctrl B', ejecutar: () => s.alternarKardex() },
     { grupo: 'Vista', titulo: 'Mostrar u ocultar el asistente', atajo: 'Ctrl J', ejecutar: () => s.alternarAsistente() },
     ...(cuaderno ? [{ grupo: 'Vista', titulo: 'Mostrar u ocultar fuentes', atajo: 'Ctrl Mayús F', ejecutar: () => s.alternarFuentes() }] : []),
-    { grupo: 'Vista', titulo: esLayoutOriginal(preferencias?.layoutModulos) ? 'Restaurar diseño original (ya está activo)' : 'Restaurar diseño original', ejecutar: () => s.restaurarLayout() },
+    { grupo: 'Vista', titulo: original ? 'Restaurar diseño original (ya está activo)' : 'Restaurar diseño original', ejecutar: () => s.restaurarLayout() },
     { grupo: 'Ayuda', titulo: 'Tutorial / Guía', ejecutar: () => s.set({ tutorialAbierto: true }) },
     { grupo: 'Ayuda', titulo: 'Estado del sistema', ejecutar: () => s.set({ estadoAbierto: true }) },
     { grupo: 'Ajustes', titulo: 'Configuración y API key', atajo: 'Ctrl ,', ejecutar: () => s.abrirConfig() },

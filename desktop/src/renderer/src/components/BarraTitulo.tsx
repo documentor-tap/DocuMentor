@@ -1,7 +1,6 @@
 import { ChartNoAxesColumn, FilePlus2, GraduationCap, LayoutTemplate, Moon, Search, Settings, Sun } from 'lucide-react'
 import { claveCuaderno, esTemaClaro, temaDe } from '@shared/material'
-import { esLayoutOriginal } from '@shared/layout'
-import { useApp } from '../store'
+import { usarDisenoOriginal, useApp } from '../store'
 import { useBarraCompacta } from './ui'
 import { PildoraEstado } from './EstadoSistema'
 import { BotonPerfil } from './Perfil'
@@ -19,7 +18,7 @@ export function BarraTitulo() {
   const tema = temaDe(preferencias)
   const buscador = useBarraCompacta<HTMLButtonElement>([preferencias?.escalaFuente])
   const claro = esTemaClaro(tema)
-  const original = esLayoutOriginal(preferencias?.layoutModulos)
+  const original = usarDisenoOriginal()
 
   // El botón alterna entre el último tema claro (crema o terracota) y el oscuro pizarra
   const alternarModo = () => {

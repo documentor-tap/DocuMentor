@@ -69,7 +69,7 @@ node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.
   (la posición se recuerda en este equipo); doble clic la lleva con rebote a la esquina del siguiente panel y las
   flechas del teclado la mueven. Respira, se aplasta al tocarla (con un «pop» de Web Audio, sin archivos de sonido),
   sigue el cursor con los ojos, parpadea, rebota mientras la IA trabaja, se alegra con 3 aciertos seguidos o cuando
-  el Asistente responde, y se duerme tras 2 minutos sin actividad. Se oculta, silencia o cambia de tamaño (pequeño 44 px, mediano 56 px, grande 72 px) en Configuración → Diseño.
+  el Asistente responde, y se duerme tras 2 minutos sin actividad. Se pone triste con una respuesta incorrecta, se asusta (gotas de sudor) al arrastrarlo o si hay un error, y muestra «?» mientras la IA piensa y «!» al terminar. Empieza en la esquina del Kárdex. Se oculta, silencia o cambia de tamaño (barra de 40 a 96 px) en Configuración → Diseño.
   Los 10 PNG del diseño van en `src/renderer/src/assets/doku/` con los nombres de `doku/sprites.ts`; mientras falten,
   se dibuja una versión provisional en SVG con las mismas capas.
 - **Foto de perfil opcional**: no se pide al crear la cuenta; en Perfil, el círculo del avatar permite agregarla,
@@ -85,6 +85,14 @@ node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.
   ventana. La ventana es una cuadrícula CSS; la distribución se guarda como columnas (`[['kardex','fuentes'], …]`)
   y en la nube viaja también la lista plana `orden` para que la v2.1/2.2 la sigan leyendo. Teclado: ← → cambian de
   columna, ↑ ↓ apilan.
+- **Diseño base nuevo**: al abrir un cuaderno, Kárdex con el Asistente debajo, Estudio al centro y Fuentes a la derecha.
+- **Tamaño de los paneles**: el espacio entre dos paneles se arrastra para cambiar el ancho de una columna o, en una
+  pila, la altura de la división (también con flechas; doble clic regresa al tamaño normal). Topes: Kárdex 220 px,
+  Fuentes 260 px, Asistente 240 px de ancho, 160 px de alto por panel y Estudio nunca baja de 400 px. Un panel plegado
+  dentro de una pila se vuelve una franja horizontal. Los tamaños se recuerdan en este equipo.
+- **Letra por panel**: A− / A+ de Estudio y de Fuentes cambian solo su panel (también en Configuración → Diseño);
+  Ctrl + / Ctrl − / Ctrl 0 cambian el texto de toda la app. «Restaurar diseño original» regresa acomodo, tamaños y
+  letra de los paneles.
 
 ## Correcciones de la v2.2.1
 

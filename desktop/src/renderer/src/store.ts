@@ -11,7 +11,7 @@ import type {
 import { normalizarPreset } from '@shared/preset'
 import { ETIQUETA_TIPO } from '@shared/tipos'
 import { ajustar, MAXIMO_MENSAJES_CHAT, predeterminado, rondaDe, estaRespondida } from '@shared/material'
-import { DISTRIBUCION_ORIGINAL, normalizarDistribucion } from '@shared/layout'
+import { DISTRIBUCION_ORIGINAL, esLayoutOriginal, normalizarDistribucion } from '@shared/layout'
 import { avisarDoku } from './components/doku/eventos'
 
 const api = window.documentor
@@ -26,6 +26,7 @@ export function valor<T>(r: Respuesta<T>): T {
 }
 
 export function avisarError(e: unknown, titulo = 'Algo salió mal'): void {
+  avisarDoku('error')
   toast.error(titulo, { description: e instanceof Error ? e.message : String(e), duration: 8000 })
 }
 
@@ -108,8 +109,16 @@ interface Estado {
   dokuVisible: boolean
   dokuSonido: boolean
   alternarDoku(campo: 'dokuVisible' | 'dokuSonido', valor: boolean): void
-  dokuTamano: TamanoDoku
-  setDokuTamano(t: TamanoDoku): void
+  dokuTamano: number
+  setDokuTamano(px: number): void
+  /** v2.3 · ancho (px) y alturas (proporciones) de los paneles, por columna; se recuerdan en este equipo. */
+  tamanosPaneles: TamanosPaneles
+  setTamanosPaneles(cambio: Partial<TamanosPaneles>, guardar?: boolean): void
+  /** v2.3 · tamaño de letra propio de Estudio y de Fuentes (se multiplica por el tamaño general). */
+  escalaPanel: Record<PanelConLetra, number>
+  setEscalaPanel(panel: PanelConLetra, valor: number): void
+  /** Ctrl + / Ctrl − / Ctrl 0: tamaño general del texto. */
+  cambiarEscalaGeneral(delta: number | 'normal'): void
   abrirAgregarFuentes(destino?: DestinoFuente): void
   refrescarSesion(): Promise<void>
   setLayout(distribucion: ModuloId[][]): Promise<void>
@@ -142,16 +151,48 @@ interface Estado {
 
 /** Recuerda en este equipo si los paneles laterales quedaron abiertos o plegados. */
 export type PestanaConfig = 'diseno' | 'ia' | 'nube' | 'almacen' | 'privacidad'
-export type TamanoDoku = 'pequeno' | 'mediano' | 'grande'
-/** Tamaño de Doku en píxeles. */
-export const PIXELES_DOKU: Record<TamanoDoku, number> = { pequeno: 44, mediano: 56, grande: 72 }
+/** ¿Todo está como el diseño original? (acomodo, tamaños de los paneles y letra de Estudio y Fuentes) */
+export function usarDisenoOriginal(): boolean {
+  return useApp((s) => esLayoutOriginal(s.preferencias?.layoutModulos) && !Object.keys(s.tamanosPaneles.anchos).length &&
+    !Object.keys(s.tamanosPaneles.alturas).length && s.escalaPanel.estudio === 1 && s.escalaPanel.fuentes === 1)
+}
 
-function leerTamanoDoku(): TamanoDoku {
+export type PanelConLetra = 'estudio' | 'fuentes'
+export interface TamanosPaneles { anchos: Record<string, number>; alturas: Record<string, number[]> }
+export const ESCALA_PANEL_MIN = 0.7, ESCALA_PANEL_MAX = 1.6
+
+function leerJson<T>(clave: string, inicial: T): T {
+  try {
+    const v = JSON.parse(localStorage.getItem(clave) ?? 'null')
+    return v && typeof v === 'object' ? { ...inicial, ...v } : inicial
+  } catch {
+    return inicial
+  }
+}
+
+function leerEscala(clave: string): number {
+  try {
+    const n = Number(localStorage.getItem(clave))
+    return n >= ESCALA_PANEL_MIN && n <= ESCALA_PANEL_MAX ? n : 1
+  } catch {
+    return 1
+  }
+}
+
+/** Tamaño de Doku en píxeles (barra deslizable de Configuración → Diseño). */
+export const DOKU_MIN = 40, DOKU_MAX = 96, DOKU_INICIAL = 56
+export const limitarDoku = (px: number): number => Math.round(Math.min(DOKU_MAX, Math.max(DOKU_MIN, px)))
+
+function leerTamanoDoku(): number {
   try {
     const v = localStorage.getItem('dm-doku-tamano')
-    return v === 'pequeno' || v === 'grande' ? v : 'mediano'
+    // Valores de la primera versión (pequeño / mediano / grande)
+    const anterior: Record<string, number> = { pequeno: 44, mediano: 56, grande: 72 }
+    if (v && v in anterior) return anterior[v]!
+    const n = Number(v)
+    return v !== null && Number.isFinite(n) ? limitarDoku(n) : DOKU_INICIAL
   } catch {
-    return 'mediano'
+    return DOKU_INICIAL
   }
 }
 
@@ -350,9 +391,27 @@ export const useApp = create<Estado>((set, get) => ({
     try { localStorage.setItem(campo === 'dokuVisible' ? 'dm-doku-visible' : 'dm-doku-sonido', v ? '1' : '0') } catch { /* nada */ }
     set({ [campo]: v } as Partial<Estado>)
   },
+  tamanosPaneles: leerJson<TamanosPaneles>('dm-tamanos-paneles', { anchos: {}, alturas: {} }),
+  setTamanosPaneles(cambio, guardarlo = true) {
+    const nuevo = { ...get().tamanosPaneles, ...cambio }
+    set({ tamanosPaneles: nuevo })
+    if (guardarlo) try { localStorage.setItem('dm-tamanos-paneles', JSON.stringify(nuevo)) } catch { /* nada */ }
+  },
+  escalaPanel: { estudio: leerEscala('dm-escala-estudio'), fuentes: leerEscala('dm-escala-fuentes') },
+  setEscalaPanel(panel, v) {
+    const limpio = Math.round(Math.min(ESCALA_PANEL_MAX, Math.max(ESCALA_PANEL_MIN, v)) * 100) / 100
+    try { localStorage.setItem(`dm-escala-${panel}`, String(limpio)) } catch { /* nada */ }
+    set({ escalaPanel: { ...get().escalaPanel, [panel]: limpio } })
+  },
+  cambiarEscalaGeneral(delta) {
+    const actual = get().preferencias?.escalaFuente ?? 1
+    const nueva = delta === 'normal' ? 1 : Math.round(Math.min(1.4, Math.max(0.85, actual + delta)) * 100) / 100
+    if (nueva !== actual) get().setPreferencias({ escalaFuente: nueva })
+  },
   dokuTamano: leerTamanoDoku(),
-  setDokuTamano(t) {
-    try { localStorage.setItem('dm-doku-tamano', t) } catch { /* nada */ }
+  setDokuTamano(px) {
+    const t = limitarDoku(px)
+    try { localStorage.setItem('dm-doku-tamano', String(t)) } catch { /* nada */ }
     set({ dokuTamano: t })
   },
   sesion: null,
@@ -379,10 +438,14 @@ export const useApp = create<Estado>((set, get) => ({
 
   async restaurarLayout() {
     await get().setLayout(DISTRIBUCION_ORIGINAL.map((c) => [...c]))
+    // También vuelven los tamaños: anchos, alturas y letra de Estudio y Fuentes
+    get().setTamanosPaneles({ anchos: {}, alturas: {} })
+    get().setEscalaPanel('estudio', 1)
+    get().setEscalaPanel('fuentes', 1)
     get().alternarKardex(true)
     if (get().cuaderno) get().alternarFuentes(true)
     set({ ampliado: false })
-    toast.success('Diseño original restaurado', { description: 'Kárdex, Fuentes, Estudio y Asistente volvieron a su lugar.' })
+    toast.success('Diseño original restaurado', { description: 'Los paneles volvieron a su lugar y a su tamaño, con la letra normal.' })
   },
 
   cerrarTutorial() {

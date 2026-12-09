@@ -6,6 +6,7 @@ export type EventoDoku =
   | 'acierto'      // flashcard «Bien/Fácil» o pregunta de examen correcta
   | 'fallo'        // flashcard «Difícil» o pregunta incorrecta (reinicia la racha)
   | 'listo'        // el Asistente respondió o terminó una generación
+  | 'error'        // algo falló (se mostró un aviso de error)
 
 const NOMBRE = 'documentor:doku'
 

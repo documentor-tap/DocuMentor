@@ -1,7 +1,7 @@
 /** v2.3: paneles apilables (columnas con varios paneles), detección de lado, teclado y cuadrícula CSS. */
 import { describe, expect, it, vi } from 'vitest'
 import {
-  aplanar, colocarModulo, cuadricula, DISTRIBUCION_ORIGINAL, esLayoutOriginal, moverConTeclado, normalizarDistribucion
+  aplanar, colocarModulo, cuadricula, DISTRIBUCION_ORIGINAL, esLayoutOriginal, moverConTeclado, normalizarDistribucion, proporciones
 } from '../src/shared/layout'
 
 vi.mock('electron', () => ({ app: { getPath: () => '', getAppPath: () => '', isReady: () => false }, safeStorage: { isEncryptionAvailable: () => false }, net: {} }))
@@ -11,9 +11,14 @@ const ORIGINAL = [['kardex'], ['fuentes'], ['estudio'], ['asistente']]
 describe('Distribución en columnas', () => {
   it('lee datos de la v2.1 (lista plana) como un panel por columna', () => {
     expect(normalizarDistribucion(['estudio', 'kardex'])).toEqual([['estudio'], ['kardex'], ['fuentes'], ['asistente']])
-    expect(normalizarDistribucion(undefined)).toEqual(ORIGINAL)
-    expect(esLayoutOriginal(['kardex', 'fuentes', 'estudio', 'asistente'])).toBe(true)
+    expect(esLayoutOriginal(['kardex', 'fuentes', 'estudio', 'asistente'])).toBe(false)
     expect(esLayoutOriginal(DISTRIBUCION_ORIGINAL)).toBe(true)
+  })
+
+  it('sin nada guardado usa el diseño base de la v2.3 (Asistente debajo del Kárdex)', () => {
+    expect(normalizarDistribucion(undefined)).toEqual([['kardex', 'asistente'], ['estudio'], ['fuentes']])
+    expect(esLayoutOriginal(undefined)).toBe(true)
+    expect(esLayoutOriginal(null)).toBe(true)
   })
 
   it('limpia columnas: sin duplicados, sin basura, sin columnas vacías y con los faltantes al final', () => {
@@ -55,6 +60,32 @@ describe('Mover con el teclado', () => {
     expect(moverConTeclado(ORIGINAL, 'kardex', 'ArrowDown')).toEqual([['fuentes', 'kardex'], ['estudio'], ['asistente']])
     expect(moverConTeclado([['kardex', 'fuentes'], ['estudio'], ['asistente']], 'fuentes', 'ArrowUp')).toEqual([['fuentes', 'kardex'], ['estudio'], ['asistente']])
     expect(moverConTeclado([['kardex', 'fuentes'], ['estudio'], ['asistente']], 'fuentes', 'ArrowDown')).toEqual([['kardex', 'fuentes'], ['estudio'], ['asistente']])
+  })
+})
+
+describe('Alturas ajustables en las pilas', () => {
+  it('usa las proporciones guardadas o, si no sirven, partes iguales', () => {
+    expect(proporciones([3, 1], 2)).toEqual([0.75, 0.25])
+    expect(proporciones([0.5], 2)).toEqual([0.5, 0.5])
+    expect(proporciones([1, -1], 2)).toEqual([0.5, 0.5])
+    expect(proporciones(undefined, 3).map((x) => x.toFixed(3))).toEqual(['0.333', '0.333', '0.333'])
+  })
+
+  it('las filas de la cuadrícula son los cortes de todas las columnas', () => {
+    const c = cuadricula([['kardex', 'asistente'], ['estudio'], ['fuentes']], ['kardex', 'fuentes', 'estudio', 'asistente'], { 'kardex+asistente': [0.7, 0.3] })
+    expect(c.pistas).toEqual([0.7, 0.3])
+    expect(c.celdas.kardex).toEqual({ columna: 1, fila: 1, filas: 1 })
+    expect(c.celdas.asistente).toEqual({ columna: 1, fila: 2, filas: 1 })
+    expect(c.celdas.estudio).toEqual({ columna: 2, fila: 1, filas: 2 })
+    // Dos pilas con cortes distintos: 3 filas (0–0.4, 0.4–0.6, 0.6–1)
+    const dos = cuadricula([['kardex', 'asistente'], ['estudio'], ['fuentes', 'x' as never]], ['kardex', 'asistente', 'estudio', 'fuentes'], { 'kardex+asistente': [0.4, 0.6] })
+    expect(dos.filas).toBe(2)
+    const tres = cuadricula([['kardex', 'asistente'], ['estudio', 'fuentes']], ['kardex', 'asistente', 'estudio', 'fuentes'], { 'kardex+asistente': [0.4, 0.6], 'estudio+fuentes': [0.6, 0.4] })
+    expect(tres.pistas).toEqual([0.4, 0.2, 0.4])
+    expect(tres.celdas.kardex).toEqual({ columna: 1, fila: 1, filas: 1 })
+    expect(tres.celdas.asistente).toEqual({ columna: 1, fila: 2, filas: 2 })
+    expect(tres.celdas.estudio).toEqual({ columna: 2, fila: 1, filas: 2 })
+    expect(tres.celdas.fuentes).toEqual({ columna: 2, fila: 3, filas: 1 })
   })
 })
 

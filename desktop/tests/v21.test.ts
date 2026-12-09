@@ -13,12 +13,14 @@ const MB = 1024 * 1024
 
 describe('Layout modular', () => {
   it('normaliza valores guardados (duplicados, basura y faltantes)', () => {
-    expect(normalizarLayout(undefined)).toEqual(['kardex', 'fuentes', 'estudio', 'asistente'])
+    // v2.3: el diseño base es Kárdex + Asistente apilados, Estudio y Fuentes
+    expect(normalizarLayout(undefined)).toEqual(['kardex', 'asistente', 'estudio', 'fuentes'])
     expect(normalizarLayout(['estudio', 'estudio', 'x', 3])).toEqual(['estudio', 'kardex', 'fuentes', 'asistente'])
     // Un orden guardado antes de que el Asistente fuera módulo recibe el Asistente al final
     expect(normalizarLayout(['fuentes', 'kardex', 'estudio'])).toEqual(['fuentes', 'kardex', 'estudio', 'asistente'])
-    expect(esLayoutOriginal(['kardex', 'fuentes', 'estudio'])).toBe(true)
-    expect(esLayoutOriginal(['kardex', 'fuentes', 'estudio', 'asistente'])).toBe(true)
+    // La fila de la v2.1 ya no es el diseño original: «Restaurar diseño original» lleva al de la v2.3
+    expect(esLayoutOriginal(['kardex', 'fuentes', 'estudio', 'asistente'])).toBe(false)
+    expect(esLayoutOriginal(undefined)).toBe(true)
     expect(esLayoutOriginal(['asistente', 'kardex', 'fuentes', 'estudio'])).toBe(false)
     expect(esLayoutOriginal(['fuentes', 'kardex', 'estudio'])).toBe(false)
   })

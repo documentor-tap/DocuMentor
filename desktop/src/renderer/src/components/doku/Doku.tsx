@@ -4,12 +4,13 @@
  *   Doble clic: salta con rebote al siguiente panel (Estudio → Asistente → Kárdex). Con el teclado: flechas para moverlo.
  * - Respira en reposo, se aplasta al hacer clic (con un «pop» sintetizado, sin archivos de audio), sigue el cursor
  *   con los ojos y parpadea cada 3.5–5 s.
- * - Rebota mientras la IA trabaja, se alegra con una racha de 3 aciertos o cuando el Asistente responde, y se duerme
- *   tras 2 minutos sin actividad.
+ * - Rebota con signos «?» mientras la IA trabaja; al terminar muestra «!» y se alegra. Se alegra con una racha de
+ *   3 aciertos, se pone triste con una respuesta incorrecta, se asusta (gotas de sudor) mientras lo arrastras o si
+ *   ocurre un error, y se duerme tras 2 minutos sin actividad. Parpadea con cualquier ánimo (también triste).
  * Se oculta o cambia de tamaño desde Configuración → Diseño. Respeta «reducir movimiento» del sistema.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { PIXELES_DOKU, useApp } from '../../store'
+import { useApp } from '../../store'
 import { CAPAS, OJOS } from './sprites'
 import { escucharDoku } from './eventos'
 
@@ -20,7 +21,8 @@ const MARGEN = 8
 const AFK_MS = 2 * 60 * 1000
 const RACHA = 3
 
-type Expresion = 'normal' | 'parpadeo' | 'feliz' | 'dormido'
+/** Ánimo de Doku; el parpadeo va aparte para que también parpadee triste o asustado. */
+type Expresion = 'normal' | 'feliz' | 'dormido' | 'triste' | 'asustado' | 'sorpresa'
 interface Punto { x: number; y: number }
 
 const limitar = (p: Punto): Punto => ({
@@ -41,8 +43,14 @@ function posicionInicial(): Punto {
     const g = JSON.parse(localStorage.getItem(CLAVE_POSICION) ?? 'null')
     if (g && Number.isFinite(g.fx) && Number.isFinite(g.fy)) return limitar({ x: g.fx * window.innerWidth, y: g.fy * window.innerHeight })
   } catch { /* posición dañada: se usa la predeterminada */ }
-  // Esquina inferior izquierda (parte baja del Kárdex): no tapa botones ni los avisos, que salen a la derecha
+  // Mientras no se conozca el Kárdex: esquina inferior izquierda (luego se acomoda en el Kárdex, ver lugarInicial)
   return limitar({ x: 28, y: window.innerHeight - tamano - 28 })
+}
+
+/** Lugar de la primera vez: esquina inferior derecha del Kárdex, donde no tapa botones, texto ni avisos. */
+function lugarInicial(): Punto | null {
+  const r = document.querySelector('.col.kardex:not(.plegado)')?.getBoundingClientRect()
+  return r && r.width > tamano * 2 ? limitar({ x: r.right - tamano - 20, y: r.bottom - tamano - 16 }) : null
 }
 
 function recordar(p: Punto): void {
@@ -71,12 +79,13 @@ function sonarPop(): void {
 
 export function Doku() {
   const visible = useApp((s) => s.dokuVisible)
-  tamano = PIXELES_DOKU[useApp((s) => s.dokuTamano)]
+  tamano = useApp((s) => s.dokuTamano)
   const sonido = useApp((s) => s.dokuSonido)
   const pensando = useApp((s) => !!s.consultaAsistente || !!s.generando)
 
   const [pos, setPos] = useState<Punto>(posicionInicial)
   const [expresion, setExpresion] = useState<Expresion>('normal')
+  const [parpadeando, setParpadeando] = useState(false)
   const [apachurrado, setApachurrado] = useState(false)
   const [arrastrando, setArrastrando] = useState(false)
   const [deslizando, setDeslizando] = useState(false)
@@ -89,15 +98,25 @@ export function Doku() {
   const expresionRef = useRef(expresion)
   expresionRef.current = expresion
 
-  const alegrarse = useCallback(() => {
+  /** Muestra un ánimo por un rato y vuelve a la normalidad (si nada lo cambió mientras tanto). */
+  const sentir = useCallback((animo: Expresion, ms: number, despues?: () => void) => {
     window.clearTimeout(temporizadorFeliz.current)
-    setExpresion('feliz')
-    temporizadorFeliz.current = window.setTimeout(() => setExpresion((e) => (e === 'feliz' ? 'normal' : e)), 1600)
+    setExpresion(animo)
+    temporizadorFeliz.current = window.setTimeout(() => {
+      setExpresion((e) => (e === animo ? 'normal' : e))
+      despues?.()
+    }, ms)
   }, [])
+  const alegrarse = useCallback(() => sentir('feliz', 1600), [sentir])
 
   // Al cambiar el tamaño de la ventana (o el de Doku), no se queda fuera de la pantalla
   useEffect(() => {
-    const h = () => setPos((p) => limitar(p))
+    // Si tuvo que recorrerse para caber, se guarda el lugar nuevo (si no, al recargar volvería al anterior)
+    const h = () => setPos((p) => {
+      const n = limitar(p)
+      if (n.x !== p.x || n.y !== p.y) recordar(n)
+      return n
+    })
     h()
     window.addEventListener('resize', h)
     return () => window.removeEventListener('resize', h)
@@ -130,8 +149,7 @@ export function Doku() {
     window.addEventListener('keydown', actividad)
     window.addEventListener('wheel', actividad, { passive: true })
     const afk = window.setInterval(() => {
-      // También si justo está parpadeando: si no, esa revisión se perdía y tardaba 5 s más en dormirse
-      if (Date.now() - ultimaActividad.current >= AFK_MS && (expresionRef.current === 'normal' || expresionRef.current === 'parpadeo')) setExpresion('dormido')
+      if (Date.now() - ultimaActividad.current >= AFK_MS && expresionRef.current === 'normal') setExpresion('dormido')
     }, 5000)
     return () => {
       cancelAnimationFrame(cuadro)
@@ -148,9 +166,9 @@ export function Doku() {
     let t = 0
     const programar = () => {
       t = window.setTimeout(() => {
-        if (expresionRef.current === 'normal') {
-          setExpresion('parpadeo')
-          window.setTimeout(() => setExpresion((e) => (e === 'parpadeo' ? 'normal' : e)), 140)
+        if (expresionRef.current !== 'dormido' && expresionRef.current !== 'feliz') {
+          setParpadeando(true)
+          window.setTimeout(() => setParpadeando(false), 140)
         }
         programar()
       }, 3500 + Math.random() * 1500)
@@ -162,16 +180,34 @@ export function Doku() {
   // Eventos de estudio: racha de aciertos y respuestas listas
   useEffect(() => escucharDoku((e) => {
     ultimaActividad.current = Date.now()
-    if (e === 'fallo') { racha.current = 0; return }
+    if (e === 'fallo') { racha.current = 0; sentir('triste', 1500); return }
+    if (e === 'error') { sentir('asustado', 1600); return }
     if (e === 'acierto') {
       racha.current += 1
       if (racha.current < RACHA) return
       racha.current = 0
+      alegrarse()
+      return
     }
-    alegrarse()
-  }), [alegrarse])
+    // Listo: primero «!» de sorpresa y luego feliz
+    sentir('sorpresa', 450, alegrarse)
+  }), [alegrarse, sentir])
 
   useEffect(() => () => window.clearTimeout(temporizadorFeliz.current), [])
+
+  // Mientras el usuario no lo haya movido (sin lugar guardado), Doku sigue la esquina del Kárdex: el Kárdex cambia
+  // de alto al abrir un cuaderno (el Asistente aparece debajo) o al ajustar la división
+  useEffect(() => {
+    if (!visible) return
+    const seguir = () => {
+      if (localStorage.getItem(CLAVE_POSICION) || arrastre.current) return
+      const p = lugarInicial()
+      if (p) setPos((a) => (a.x === p.x && a.y === p.y ? a : p))
+    }
+    seguir()
+    const t = window.setInterval(seguir, 400)
+    return () => window.clearInterval(t)
+  }, [visible])
 
   if (!visible) return null
 
@@ -226,9 +262,13 @@ export function Doku() {
     recordar(nueva)
   }
 
-  const ojosAbiertos = expresion === 'normal'
-  const clases = ['doku', `doku-${expresion}`, pensando && expresion !== 'dormido' ? 'doku-pensando' : '', apachurrado ? 'doku-apachurrado' : '',
-    arrastrando ? 'doku-arrastrando' : '', deslizando ? 'doku-deslizando' : ''].filter(Boolean).join(' ')
+  // Mientras lo arrastras se asusta (gotas de sudor); al soltarlo vuelve a su ánimo
+  const animo: Expresion = arrastrando ? 'asustado' : expresion
+  const ojosAbiertos = animo !== 'feliz' && animo !== 'dormido' && !parpadeando
+  const triste = animo === 'triste'
+  const conSignos = pensando && animo !== 'dormido' && animo !== 'sorpresa'
+  const clases = ['doku', `doku-${animo}`, parpadeando ? 'doku-parpadeo' : '', pensando && animo !== 'dormido' ? 'doku-pensando' : '',
+    apachurrado ? 'doku-apachurrado' : '', arrastrando ? 'doku-arrastrando' : '', deslizando ? 'doku-deslizando' : ''].filter(Boolean).join(' ')
   const estilo = { '--doku': `${tamano}px`, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` } as CSSProperties
 
   return (
@@ -240,24 +280,36 @@ export function Doku() {
       onClick={(e) => { if (e.detail === 0) apachurrar() /* Enter o Espacio */ }}>
       <span className="doku-cuerpo">
         <span className="doku-respira">
-          <img src={CAPAS.base} alt="" draggable={false} className="doku-capa" style={{ zIndex: 1 }} />
+          <img src={triste ? CAPAS.baseTriste : CAPAS.base} alt="" draggable={false} className="doku-capa" style={{ zIndex: 1 }} />
           {ojosAbiertos && <>
             <img src={CAPAS.cuenca} alt="" draggable={false} className="doku-capa" style={{ zIndex: 2 }} />
             {/* La cuenca recorta a la pupila: aunque se mueva, nunca sale del ojo */}
             <span className="doku-capa doku-mascara-ojos" style={{ zIndex: 3, maskImage: `url("${CAPAS.cuenca}")`, WebkitMaskImage: `url("${CAPAS.cuenca}")` }}>
-              <img ref={pupila} src={CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" />
+              <img ref={pupila} src={animo === 'asustado' ? CAPAS.pupilaAsustado : CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" />
             </span>
-            <img src={CAPAS.contorno} alt="" draggable={false} className="doku-capa" style={{ zIndex: 4 }} />
+            <img src={triste ? CAPAS.contornoTriste : CAPAS.contorno} alt="" draggable={false} className="doku-capa" style={{ zIndex: 4 }} />
           </>}
-          {expresion === 'parpadeo' && <img src={CAPAS.parpadeo} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
-          {expresion === 'feliz' && <img src={CAPAS.feliz} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
-          {expresion === 'dormido' && <img src={CAPAS.dormido} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
+          {parpadeando && animo !== 'feliz' && animo !== 'dormido' &&
+            <img src={triste ? CAPAS.caraTriste : CAPAS.parpadeo} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
+          {animo === 'feliz' && <img src={CAPAS.feliz} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
+          {animo === 'dormido' && <img src={CAPAS.dormido} alt="" draggable={false} className="doku-capa" style={{ zIndex: 5 }} />}
         </span>
-        {expresion === 'feliz' && <>
+        {animo === 'feliz' && <>
           <img src={CAPAS.efectoFeliz1} alt="" draggable={false} className="doku-capa doku-efecto doku-efecto-1" />
           <img src={CAPAS.efectoFeliz2} alt="" draggable={false} className="doku-capa doku-efecto doku-efecto-2" />
         </>}
-        {expresion === 'dormido' && <img src={CAPAS.efectoDormido} alt="" draggable={false} className="doku-capa doku-efecto doku-zzz" />}
+        {animo === 'dormido' && <img src={CAPAS.efectoDormido} alt="" draggable={false} className="doku-capa doku-efecto doku-zzz" />}
+        {triste && <img src={CAPAS.efectoTriste} alt="" draggable={false} className="doku-capa doku-efecto doku-efecto-triste" />}
+        {animo === 'asustado' && <>
+          <img src={CAPAS.gota1} alt="" draggable={false} className="doku-capa doku-efecto doku-gota doku-gota-1" />
+          <img src={CAPAS.gota2} alt="" draggable={false} className="doku-capa doku-efecto doku-gota doku-gota-2" />
+          <img src={CAPAS.gota3} alt="" draggable={false} className="doku-capa doku-efecto doku-gota doku-gota-3" />
+        </>}
+        {conSignos && <>
+          <img src={CAPAS.interrogacion1} alt="" draggable={false} className="doku-capa doku-efecto doku-signo doku-signo-1" />
+          <img src={CAPAS.interrogacion2} alt="" draggable={false} className="doku-capa doku-efecto doku-signo doku-signo-2" />
+        </>}
+        {animo === 'sorpresa' && <img src={CAPAS.sorpresa} alt="" draggable={false} className="doku-capa doku-efecto doku-sorpresa" />}
       </span>
     </button>
   )

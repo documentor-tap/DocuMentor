@@ -7,18 +7,33 @@ export type CapaDoku =
   | 'base' | 'cuenca' | 'pupila' | 'contorno'
   | 'parpadeo' | 'feliz' | 'dormido'
   | 'efectoFeliz1' | 'efectoFeliz2' | 'efectoDormido'
+  // v2.3 · expresiones agregadas: triste, asustado y pensando
+  | 'baseTriste' | 'caraTriste' | 'contornoTriste' | 'efectoTriste'
+  | 'pupilaAsustado' | 'gota1' | 'gota2' | 'gota3'
+  | 'interrogacion1' | 'interrogacion2' | 'sorpresa'
 
 export const ARCHIVOS: Record<CapaDoku, string> = {
   base: 'doku_base.png',
-  cuenca: 'doku_cuenca_ojo.png',
-  pupila: 'doku_pupila_ojo.png',
+  cuenca: 'doku_cuenca_clara.png',
+  pupila: 'doku_pupilas_50.png',
   contorno: 'doku_ojo_contorno_limite.png',
   parpadeo: 'doku_ojos_parpadeo.png',
   feliz: 'doku_feliz_ojo_boca.png',
   dormido: 'doku_dormido_ojos.png',
   efectoFeliz1: 'efecto_feliz_1.png',
   efectoFeliz2: 'efecto_feliz_2.png',
-  efectoDormido: 'dormido_efecto.png'
+  efectoDormido: 'dormido_efecto.png',
+  baseTriste: 'doku_base_triste.png',
+  caraTriste: 'doku_cara_triste.png',
+  contornoTriste: 'doku_contorno_triste.png',
+  efectoTriste: 'triste_efecto.png',
+  pupilaAsustado: 'doku_pupila_asustado.png',
+  gota1: 'asustado_gota_1.png',
+  gota2: 'asustado_gota_2.png',
+  gota3: 'asustado_gota_3.png',
+  interrogacion1: 'pensando_interrogacion_1.png',
+  interrogacion2: 'pensando_interrogacion_2.png',
+  sorpresa: 'pensando_sorpresa.png'
 }
 
 // Vite incluye en el paquete solo los PNG que existan; con la carpeta vacía el objeto queda vacío.
@@ -30,6 +45,9 @@ const svg = (cuerpo: string) =>
 // Dibujo provisional: una hoja de papel con esquina doblada (azul marino, arena y beige de DocuMentor).
 const TINTA = '#253754', PAPEL = '#F4EEE6', ARENA = '#D89C6C'
 const CONTORNO_OJOS = 'M17 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0ZM35 26a6 7 0 1 0 12 0a6 7 0 1 0-12 0Z'
+const GOTA = (x: number, y: number) => `<path d="M${x} ${y}q2.4 3.4 0 5.2q-2.4-1.8 0-5.2Z" fill="#8FA8E8"/>`
+const SIGNO = (t: string, x: number, y: number, c: string) =>
+  `<text x="${x}" y="${y}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="800" fill="${c}">${t}</text>`
 const PROVISIONAL: Record<CapaDoku, string> = {
   base: svg(`<path d="M12 8h30l12 12v32a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V14a6 6 0 0 1 2-6Z" fill="${PAPEL}" stroke="${TINTA}" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M42 8v8a4 4 0 0 0 4 4h8" fill="none" stroke="${TINTA}" stroke-width="2.4" stroke-linejoin="round"/>
@@ -48,8 +66,23 @@ const PROVISIONAL: Record<CapaDoku, string> = {
   efectoFeliz1: svg(`<path d="M7 9l1.6 3.4L12 14l-3.4 1.6L7 19l-1.6-3.4L2 14l3.4-1.6Z" fill="${ARENA}"/><path d="M57 4l1.2 2.6L61 8l-2.8 1.2L57 12l-1.2-2.8L53 8l2.8-1.4Z" fill="#3B82F6"/>`),
   efectoFeliz2: svg(`<path d="M58 20l1.4 3L62 24.4l-2.6 1.2L58 28.6l-1.4-3L54 24.4l2.6-1.4Z" fill="${ARENA}"/><path d="M6 2l1 2.2L9.4 5 7 6 6 8.4 5 6 2.6 5 5 4.2Z" fill="#3B82F6"/>`),
   efectoDormido: svg(`<text x="46" y="16" font-family="Segoe UI, sans-serif" font-size="11" font-weight="700" fill="${TINTA}">z</text>
-    <text x="54" y="8" font-family="Segoe UI, sans-serif" font-size="8" font-weight="700" fill="${TINTA}" opacity=".7">z</text>`)
+    <text x="54" y="8" font-family="Segoe UI, sans-serif" font-size="8" font-weight="700" fill="${TINTA}" opacity=".7">z</text>`),
+  baseTriste: '',
+  caraTriste: svg(`<path d="M10 14h44v24H10Z" fill="${PAPEL}"/><path d="M17 26q6 3 12 0M35 26q6 3 12 0" fill="none" stroke="${TINTA}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M29 42q3-2.4 6 0" fill="none" stroke="${TINTA}" stroke-width="2" stroke-linecap="round"/>`),
+  contornoTriste: '',
+  efectoTriste: svg(`<path d="M13 22v6M16 21v7M19 22v6" stroke="#3B4BA8" stroke-width="1.6" stroke-linecap="round"/>`),
+  pupilaAsustado: svg(`<circle cx="23" cy="27" r="2.2" fill="${TINTA}"/><circle cx="41" cy="27" r="2.2" fill="${TINTA}"/>`),
+  gota1: svg(GOTA(15, 22)),
+  gota2: svg(GOTA(48, 34)),
+  gota3: svg(GOTA(47, 16)),
+  interrogacion1: svg(SIGNO('?', 6, 24, ARENA)),
+  interrogacion2: svg(SIGNO('?', 50, 18, ARENA)),
+  sorpresa: svg(SIGNO('!', 52, 14, '#F59E0B'))
 }
+// Las capas tristes sin arte propio reutilizan el cuerpo y el marco normales
+PROVISIONAL.baseTriste = PROVISIONAL.base
+PROVISIONAL.contornoTriste = PROVISIONAL.contorno
 
 /** URL de cada capa: el PNG del diseño si existe, o el dibujo provisional. */
 export const CAPAS: Record<CapaDoku, string> = Object.fromEntries(
@@ -59,13 +92,14 @@ export const CAPAS: Record<CapaDoku, string> = Object.fromEntries(
   })
 ) as Record<CapaDoku, string>
 
-/** Cuántas capas usan el PNG del diseño (10 = arte completo). */
+/** Cuántas capas usan el PNG del diseño (todas = arte completo). */
 export const CAPAS_CON_ARTE = (Object.keys(ARCHIVOS) as CapaDoku[]).filter((c) => !CAPAS[c].startsWith('data:image/svg')).length
+const OJOS_CON_ARTE = (['base', 'cuenca', 'pupila', 'contorno'] as CapaDoku[]).every((c) => !CAPAS[c].startsWith('data:image/svg'))
 
 /**
  * Geometría de los ojos, en fracciones del lienzo: altura del centro de los ojos y recorrido máximo de la pupila.
- * Arte del diseño (lienzo 1052 px): ojos a 357 px de alto; la pupila se mueve hasta 28 px y la cuenca la recorta.
+ * Arte del diseño (lienzo 1052 px): ojos a 357 px de alto; la pupila (50 % de la cuenca) se mueve hasta 34 px y la cuenca la recorta.
  */
-export const OJOS = CAPAS_CON_ARTE === 10
-  ? { centroY: 357 / 1052, recorrido: 28 / 1052 }
+export const OJOS = OJOS_CON_ARTE
+  ? { centroY: 357 / 1052, recorrido: 34 / 1052 }
   : { centroY: 27 / 64, recorrido: 3 / 64 }

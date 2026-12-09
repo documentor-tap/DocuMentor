@@ -9,6 +9,7 @@ import type { DocumentoFuente, RangoPaginas, TipoMaterial } from '@shared/tipos'
 import { avisarError, useApp, valor } from '../store'
 import { Dialogo, Tile, useBarraCompacta } from './ui'
 import { AsaModulo, useModulo } from './ZonaModulos'
+import { ControlLetra } from './ControlLetra'
 
 const api = window.documentor
 
@@ -62,7 +63,7 @@ export function Fuentes() {
   const contextos = useApp((s) => s.contextos)
   const editando = useApp((s) => s.editandoTexto)
   const generando = useApp((s) => s.generando)
-  const escala = useApp((s) => s.preferencias?.escalaFuente ?? 1)
+  const escala = useApp((s) => (s.preferencias?.escalaFuente ?? 1) * s.escalaPanel.fuentes)
   const { modificar, set, generar, refrescarContextos, calcularCapacidad, alternarFuentes, abrirAgregarFuentes } = useApp.getState()
   const [borrador, setBorrador] = useState('')
   const [pegar, setPegar] = useState(false)
@@ -150,6 +151,7 @@ export function Fuentes() {
         <h2>Fuentes</h2>
         <span className="count num">{(doc ? 1 : 0) + cuaderno.contextos.length}</span>
         <span className="spacer" />
+        <ControlLetra panel="fuentes" className="anidado" />
         {doc && (
           <button className={`btn ${editando ? 'primary' : 'ghost'}`} onClick={alternarEdicion}
             aria-label={editando ? 'Guardar cambios' : 'Editar texto'} title={editando ? 'Guardar cambios' : 'Editar texto'}>

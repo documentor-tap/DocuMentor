@@ -37,7 +37,7 @@ const PASOS: Paso[] = [
   },
   {
     ancla: 'layout', titulo: 'Acomoda tu espacio',
-    texto: 'Para acomodar los paneles (Kárdex, Fuentes, Estudio o Asistente), arrastra los seis puntitos ⠿ que están junto a su título y suéltalos a un lado, arriba o abajo de otro panel: verás marcado dónde caerá y una vista previa de cómo quedará. Con el teclado: selecciona esos puntitos con Tab; las flechas ← → lo cambian de columna y ↑ ↓ lo apilan. «Restaurar diseño original» los regresa a su lugar.'
+    texto: 'Para acomodar los paneles (Kárdex, Fuentes, Estudio o Asistente), arrastra los seis puntitos ⠿ que están junto a su título y suéltalos a un lado, arriba o abajo de otro panel: verás marcado dónde caerá y una vista previa de cómo quedará. Con el teclado: selecciona esos puntitos con Tab; las flechas ← → lo cambian de columna y ↑ ↓ lo apilan. Para cambiar su tamaño, arrastra el espacio entre dos paneles. «Restaurar diseño original» los regresa a su lugar y tamaño.'
   },
   {
     ancla: 'perfil', titulo: 'Perfil y nube',

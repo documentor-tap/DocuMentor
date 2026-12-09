@@ -188,18 +188,82 @@ try {
   await w.keyboard.press('ArrowUp')
   await w.waitForTimeout(250)
   const arriba = (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos
-  if (JSON.stringify(arriba[0]) !== JSON.stringify(['fuentes', 'kardex'])) fallo(`↑ no la subió: ${JSON.stringify(arriba)}`)
+  if (JSON.stringify(arriba[0]) !== JSON.stringify(['fuentes', 'kardex', 'asistente'])) fallo(`↑ no la subió: ${JSON.stringify(arriba)}`)
   await w.keyboard.press('ArrowLeft')
   await w.waitForTimeout(250)
   const fuera = (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos
   if (JSON.stringify(fuera[0]) !== JSON.stringify(['fuentes'])) fallo(`← no la sacó de la pila: ${JSON.stringify(fuera)}`)
   ok('apilar-teclado', { arriba, fuera })
+  // v2.3: divisores. Restaurar, ensanchar Fuentes arrastrando, mover la división Kárdex / Asistente con el teclado
+  await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
+  await w.waitForTimeout(400)
+  const base = await w.evaluate(() => window.documentor.preferencias.obtener().then((p) => p.layoutModulos ?? null))
+  const div = w.locator('[data-divisor="ancho"][data-columna="fuentes"]')
+  const caja0 = await w.locator('[data-modulo="fuentes"]').boundingBox()
+  const d0 = await div.boundingBox()
+  await w.mouse.move(d0.x + d0.width / 2, d0.y + d0.height / 2)
+  await w.mouse.down()
+  await w.mouse.move(d0.x + d0.width / 2 - 120, d0.y + d0.height / 2, { steps: 8 })
+  await foto('06d-divisor-arrastrando')
+  await w.mouse.up()
+  await w.waitForTimeout(350)
+  const caja1 = await w.locator('[data-modulo="fuentes"]').boundingBox()
+  if (Math.abs(caja1.width - caja0.width - 120) > 4) fallo(`El divisor no ensanchó Fuentes: ${caja0.width} → ${caja1.width}`)
+  // Tope: arrastrar muchísimo no deja a Estudio con menos de su mínimo
+  const d1 = await div.boundingBox()
+  await w.mouse.move(d1.x + 6, d1.y + 200); await w.mouse.down(); await w.mouse.move(d1.x - 2000, d1.y + 200, { steps: 6 }); await w.mouse.up()
+  await w.waitForTimeout(350)
+  const estudioMin = (await w.locator('[data-modulo="estudio"]').boundingBox()).width
+  if (estudioMin < 330) fallo(`Estudio quedó demasiado angosto: ${estudioMin}`)
+  const sep = w.locator('[data-divisor="alto"][data-columna="kardex+asistente"]')
+  const k0 = (await w.locator('[data-modulo="kardex"]').boundingBox()).height
+  await sep.focus()
+  for (let i = 0; i < 5; i++) await w.keyboard.press('ArrowDown')
+  await w.waitForTimeout(300)
+  const k1 = (await w.locator('[data-modulo="kardex"]').boundingBox()).height
+  if (k1 - k0 < 60) fallo(`La división no bajó: ${k0} → ${k1}`)
+  // Tope de altura: muchas veces hacia abajo deja al Asistente con al menos 160 px
+  for (let i = 0; i < 60; i++) await w.keyboard.press('ArrowDown')
+  await w.waitForTimeout(300)
+  const asisMin = (await w.locator('[data-modulo="asistente"]').boundingBox()).height
+  if (asisMin < 158) fallo(`El Asistente quedó demasiado bajo: ${asisMin}`)
+  await foto('06e-divisores')
+  const tamanos = await w.evaluate(() => JSON.parse(localStorage.getItem('dm-tamanos-paneles')))
+  ok('divisores', { base, fuentes: [caja0.width, caja1.width], estudioMin, kardex: [k0, k1], asisMin, tamanos })
+  // Letra por panel: A+ en Fuentes solo cambia Fuentes
+  const tamLetra = (sel) => w.locator(sel).first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+  const e0 = await tamLetra('.estudio .col-head .studio-titulo, .estudio .col-head h2'), f0 = await tamLetra('.fuentes .col-head h2')
+  await w.getByRole('button', { name: 'Aumentar la letra de Fuentes' }).click()
+  await w.getByRole('button', { name: 'Aumentar la letra de Fuentes' }).click()
+  await w.waitForTimeout(150)
+  const e1 = await tamLetra('.estudio .col-head .studio-titulo, .estudio .col-head h2'), f1 = await tamLetra('.fuentes .col-head h2')
+  if (!(f1 > f0) || e1 !== e0) fallo(`Letra por panel: Fuentes ${f0}→${f1}, Estudio ${e0}→${e1}`)
+  // Ctrl + cambia todo; Ctrl 0 regresa
+  await w.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {})
+  await w.keyboard.press('Control+Equal')
+  await w.waitForTimeout(200)
+  const general = (await w.evaluate(() => window.documentor.preferencias.obtener())).escalaFuente
+  await w.keyboard.press('Control+0')
+  await w.waitForTimeout(200)
+  const generalNormal = (await w.evaluate(() => window.documentor.preferencias.obtener())).escalaFuente
+  if (general !== 1.05 || generalNormal !== 1) fallo(`Ctrl + / Ctrl 0: ${general} → ${generalNormal}`)
+  // Restaurar diseño original devuelve tamaños y letra de los paneles
+  await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
+  await w.waitForTimeout(400)
+  const trasRestaurar = await w.evaluate(() => ({ t: localStorage.getItem('dm-tamanos-paneles'), f: localStorage.getItem('dm-escala-fuentes') }))
+  const f2 = await tamLetra('.fuentes .col-head h2')
+  if (f2 !== f0 || !trasRestaurar.t.includes('"anchos":{}')) fallo(`Restaurar no regresó tamaños: ${JSON.stringify(trasRestaurar)} ${f0}/${f2}`)
+  ok('letra-por-panel', { fuentes: [f0, f1, f2], estudio: [e0, e1], general, generalNormal })
+  await foto('06f-restaurado')
   // Persistencia: el orden quedó en las preferencias
   ok('layout-guardado', (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos)
-  await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
+  // El botón solo aparece si algo cambió; aquí ya está todo como el original
+  const botonRestaurar = w.getByRole('button', { name: 'Restaurar diseño original' })
+  if (await botonRestaurar.count()) await botonRestaurar.click()
   await w.waitForTimeout(300)
   const restaurado = await ordenDe()
-  if (restaurado.map(([, o]) => o).join() !== '0,1,2,3') fallo(`No se restauró: ${JSON.stringify(restaurado)}`)
+  // Diseño base v2.3: Kárdex (0) con el Asistente debajo (1), Estudio (2) y Fuentes (3)
+  if (restaurado.map(([, o]) => o).join() !== '0,3,2,1') fallo(`No se restauró: ${JSON.stringify(restaurado)}`)
   ok('layout-restaurado', restaurado)
 
   // 6. Configuración > Almacenamiento: cambio de carpeta (migrar) dentro del perfil temporal

@@ -17,7 +17,7 @@ import { TutorialInteractivo } from './components/TutorialInteractivo'
 import { Estadisticas } from './components/Estadisticas'
 import { LimiteError } from './components/LimiteError'
 import { Doku } from './components/doku/Doku'
-import { useCuadriculaPrincipal, VistaPreviaDistribucion } from './components/ZonaModulos'
+import { DivisoresPaneles, useCuadriculaPrincipal, VistaPreviaDistribucion } from './components/ZonaModulos'
 
 const cerrar = (cambio: Parameters<ReturnType<typeof useApp.getState>['set']>[0]) => useApp.getState().set(cambio)
 
@@ -66,6 +66,10 @@ export function App() {
       else if (e.ctrlKey && e.shiftKey && tecla === 'f') { e.preventDefault(); s.alternarFuentes() }
       else if (e.ctrlKey && tecla === 'b') { e.preventDefault(); s.alternarKardex() }
       else if (e.ctrlKey && tecla === 'j') { e.preventDefault(); s.alternarAsistente() }
+      // v2.3 · tamaño general del texto: Ctrl + (también Ctrl = y el + del teclado numérico), Ctrl −, Ctrl 0
+      else if (e.ctrlKey && !e.altKey && (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd')) { e.preventDefault(); s.cambiarEscalaGeneral(0.05) }
+      else if (e.ctrlKey && !e.altKey && (e.key === '-' || e.code === 'NumpadSubtract')) { e.preventDefault(); s.cambiarEscalaGeneral(-0.05) }
+      else if (e.ctrlKey && !e.altKey && (e.key === '0' || e.code === 'Numpad0')) { e.preventDefault(); s.cambiarEscalaGeneral('normal') }
     }
     window.addEventListener('keydown', h)
     const alCerrar = () => { useApp.getState().guardarAhora() }
@@ -80,6 +84,7 @@ export function App() {
       <LimiteError nombre="la barra de título" flotante><BarraTitulo /></LimiteError>
       <div className={`main ${ampliado ? 'ampliado' : ''}`} style={cuadricula}>
         <VistaPreviaDistribucion />
+        <DivisoresPaneles />
         {!ampliado && <LimiteError nombre="el kárdex"><Kardex /></LimiteError>}
         {!listo ? null : sinCuadernos ? <Bienvenida /> : cuaderno ? (
           <>

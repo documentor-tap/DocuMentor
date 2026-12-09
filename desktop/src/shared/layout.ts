@@ -3,8 +3,8 @@
  * - v2.1: solo en fila (un panel junto a otro).
  * - v2.3: en columnas; cada columna puede tener varios paneles apilados (uno arriba de otro).
  * La distribución se guarda como lista de columnas, cada una con sus paneles de arriba abajo:
- *   [['kardex'], ['fuentes'], ['estudio'], ['asistente']]   ← la original
- *   [['kardex', 'fuentes'], ['estudio'], ['asistente']]     ← Fuentes debajo del Kárdex
+ *   [['kardex', 'asistente'], ['estudio'], ['fuentes']]     ← la original (v2.3): Asistente debajo del Kárdex
+ *   [['kardex'], ['fuentes'], ['estudio'], ['asistente']]   ← la de la v2.1 / v2.2, todos en fila
  * Una lista plana de la v2.1 (['kardex', 'fuentes', …]) se lee como un panel por columna.
  * Funciones puras: las usan la interfaz, la configuración, la sincronización y las pruebas.
  */
@@ -17,7 +17,8 @@ export type Distribucion = ModuloId[][]
 /** Dónde se suelta un panel respecto a otro. */
 export type Lado = 'izquierda' | 'derecha' | 'arriba' | 'abajo'
 
-export const DISTRIBUCION_ORIGINAL: readonly (readonly ModuloId[])[] = MODULOS.map((m) => [m])
+/** Diseño base al abrir un cuaderno: Kárdex con el Asistente debajo, Estudio al centro y Fuentes a la derecha. */
+export const DISTRIBUCION_ORIGINAL: readonly (readonly ModuloId[])[] = [['kardex', 'asistente'], ['estudio'], ['fuentes']]
 
 export const NOMBRE_MODULO: Record<ModuloId, string> = { kardex: 'Kárdex', fuentes: 'Fuentes', estudio: 'Estudio', asistente: 'Asistente' }
 
@@ -28,6 +29,7 @@ const esModulo = (v: unknown): v is ModuloId => MODULOS.includes(v as ModuloId)
  * cada panel aparece una sola vez, no hay columnas vacías y un panel que falte se agrega como columna al final.
  */
 export function normalizarDistribucion(valor: unknown): Distribucion {
+  if (valor === undefined || valor === null) return DISTRIBUCION_ORIGINAL.map((c) => [...c])
   const lista = Array.isArray(valor) ? valor : []
   const vistos = new Set<ModuloId>()
   const columnas: Distribucion = []
@@ -120,22 +122,44 @@ export function ordenCss(valor: unknown): Record<ModuloId, number> {
   return { kardex: n.indexOf('kardex'), fuentes: n.indexOf('fuentes'), estudio: n.indexOf('estudio'), asistente: n.indexOf('asistente') }
 }
 
-const mcd = (a: number, b: number): number => (b ? mcd(b, a % b) : a)
-
 export interface Celda { columna: number; fila: number; filas: number }
 
+/** Clave de una columna para recordar su ancho y sus alturas: sus paneles visibles, p. ej. «kardex+asistente». */
+export const claveColumna = (col: readonly ModuloId[]): string => col.join('+')
+
+/** Reparte la altura de una pila: las proporciones guardadas si sirven (mismo número, positivas), si no partes iguales. */
+export function proporciones(guardadas: readonly number[] | undefined, n: number): number[] {
+  if (guardadas && guardadas.length === n && guardadas.every((f) => Number.isFinite(f) && f > 0)) {
+    const total = guardadas.reduce((a, b) => a + b, 0)
+    return guardadas.map((f) => f / total)
+  }
+  return Array.from({ length: n }, () => 1 / n)
+}
+
 /**
- * Cuadrícula CSS para los paneles visibles: columnas sin vacías y, en cada una, sus paneles con la misma altura.
- * Las filas de la cuadrícula son el mínimo común múltiplo de las alturas de pila (p. ej. columnas de 1 y 2 paneles →
- * 2 filas; el panel solo ocupa las 2). Columna, fila y filas empiezan en 1, como en CSS.
+ * Cuadrícula CSS para los paneles visibles: columnas sin vacías y, en cada una, sus paneles apilados con la
+ * proporción de altura elegida (por omisión, iguales). Las filas de la cuadrícula son todos los cortes de todas las
+ * columnas: un panel abarca las filas entre su corte de arriba y el de abajo. `pistas` es la altura relativa de
+ * cada fila (para «fr» en CSS). Columna, fila y filas empiezan en 1, como en CSS.
  */
-export function cuadricula(valor: unknown, visibles: readonly ModuloId[]): { columnas: Distribucion; filas: number; celdas: Partial<Record<ModuloId, Celda>> } {
+export function cuadricula(valor: unknown, visibles: readonly ModuloId[], alturas: Record<string, readonly number[]> = {}): {
+  columnas: Distribucion; filas: number; pistas: number[]; celdas: Partial<Record<ModuloId, Celda>>
+} {
   const columnas = normalizarDistribucion(valor).map((c) => c.filter((m) => visibles.includes(m))).filter((c) => c.length)
-  const filas = columnas.reduce((acc, c) => (acc * c.length) / mcd(acc, c.length), 1)
+  const redondear = (x: number) => Math.round(x * 10000) / 10000
+  const cortesDe = columnas.map((c) => {
+    const f = proporciones(alturas[claveColumna(c)], c.length)
+    let acc = 0
+    return [0, ...f.map((x) => redondear((acc += x)))].map((x, i, a) => (i === a.length - 1 ? 1 : x))
+  })
+  const cortes = [...new Set(cortesDe.flat())].sort((a, b) => a - b)
   const celdas: Partial<Record<ModuloId, Celda>> = {}
   columnas.forEach((c, i) => {
-    const alto = filas / c.length
-    c.forEach((m, j) => { celdas[m] = { columna: i + 1, fila: j * alto + 1, filas: alto } })
+    c.forEach((m, j) => {
+      const desde = cortes.indexOf(cortesDe[i]![j]!), hasta = cortes.indexOf(cortesDe[i]![j + 1]!)
+      celdas[m] = { columna: i + 1, fila: desde + 1, filas: hasta - desde }
+    })
   })
-  return { columnas, filas, celdas }
+  const pistas = cortes.slice(1).map((x, i) => redondear(x - cortes[i]!))
+  return { columnas, filas: pistas.length, pistas, celdas }
 }

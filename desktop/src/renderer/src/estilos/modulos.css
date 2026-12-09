@@ -84,6 +84,38 @@
 /* En paneles plegados (60 px) la etiqueta no cabe: solo se marca la zona */
 .main > .plegado[data-destino]::after { display: none; }
 
+/* v2.3 · A− / A+ por panel: el porcentaje también es botón (vuelve a 100 %) */
+.readctl.anidado { margin-left: 0; flex: none; }
+.readctl button.val { border: 0; background: none; padding: 4px 2px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12px; color: var(--n8); }
+.readctl button.val:hover { background: var(--n2); color: var(--n10); }
+.readctl button.val:focus-visible { outline: 2px solid var(--accent); }
+.estudio .readctl.anidado { margin-left: auto; }
+
+/* v2.3 · Divisores para ajustar el tamaño de los paneles (viven en el hueco de 12 px entre paneles) */
+.divisor { position: absolute; z-index: 35; touch-action: none; outline: none; }
+.divisor-ancho { width: 12px; margin-left: -6px; cursor: col-resize; }
+.divisor-alto { height: 12px; margin-top: -6px; cursor: row-resize; }
+.divisor::after {
+  content: ""; position: absolute; border-radius: 999px; background: var(--accent); opacity: 0;
+  transition: opacity 120ms ease, transform 120ms var(--ease-out);
+}
+.divisor-ancho::after { left: 4.5px; width: 3px; top: 30%; bottom: 30%; transform: scaleY(.6); }
+.divisor-alto::after { top: 4.5px; height: 3px; left: 30%; right: 30%; transform: scaleX(.6); }
+.divisor:hover::after, .divisor:focus-visible::after,
+:root[data-redimensionando] .divisor:active::after { opacity: 1; transform: none; }
+.divisor:focus-visible::after { box-shadow: 0 0 0 4px var(--accent-soft); }
+/* Mientras se ajusta: sin animación, sin seleccionar texto y con el cursor de cambiar tamaño en toda la ventana */
+:root[data-redimensionando] .main { transition: none; }
+:root[data-redimensionando] body { user-select: none; -webkit-user-select: none; }
+:root[data-redimensionando="ancho"], :root[data-redimensionando="ancho"] * { cursor: col-resize !important; }
+:root[data-redimensionando="alto"], :root[data-redimensionando="alto"] * { cursor: row-resize !important; }
+:root[data-arrastrando] .divisor { display: none; }
+
+/* v2.3 · Panel plegado dentro de una pila: franja horizontal de 56 px con sus botones en fila */
+.main > .col.plegado[data-franja] { flex-direction: row; align-items: center; justify-content: flex-start; padding: 0 10px; gap: 6px; overflow: hidden; }
+.main > .col.plegado[data-franja] > .asa-modulo { margin: 0; width: 22px; height: 40px; }
+.main > .col.plegado[data-franja] > .asa-modulo svg { transform: none; }
+
 /* v2.3 · Vista previa en miniatura del resultado */
 .vista-previa {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; pointer-events: none;

@@ -41,10 +41,33 @@
 .doku-zzz { animation: doku-zzz 2.4s ease-in-out infinite; }
 @keyframes doku-zzz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(3px, -10px); } }
 
+/* Triste: se encoge un poco y las rayitas tiemblan */
+.doku-triste .doku-respira { animation: doku-encogerse 1.5s ease-in-out 1 both; }
+@keyframes doku-encogerse { 0% { transform: scale(1, 1); } 25%, 80% { transform: translateY(2px) scale(1.03, .94); } 100% { transform: scale(1, 1); } }
+.doku-efecto-triste { animation: doku-temblar .5s ease-in-out infinite alternate; }
+@keyframes doku-temblar { from { transform: translateY(0); opacity: .75; } to { transform: translateY(1.5px); opacity: 1; } }
+
+/* Asustado: tiembla y las gotas de sudor salen una tras otra */
+.doku-asustado:not(.doku-arrastrando) .doku-respira { animation: doku-tiritar .14s linear 6; }
+@keyframes doku-tiritar { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.5px); } 75% { transform: translateX(1.5px); } }
+.doku-gota { opacity: 0; animation: doku-gota 1.2s ease-in infinite; }
+.doku-gota-2 { animation-delay: .25s; }
+.doku-gota-3 { animation-delay: .5s; }
+@keyframes doku-gota { 0% { opacity: 0; transform: translateY(-3px) scale(.6); } 20% { opacity: 1; transform: translateY(0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(5px); } }
+
+/* Pensando: los signos «?» aparecen por turnos; al terminar, un «!» de sorpresa */
+.doku-signo { opacity: 0; animation: doku-signo 1.4s ease-in-out infinite; }
+.doku-signo-2 { animation-delay: .7s; }
+@keyframes doku-signo { 0%, 100% { opacity: 0; transform: translateY(3px) scale(.85); } 25%, 55% { opacity: 1; transform: translateY(0) scale(1); } }
+.doku-sorpresa { animation: doku-sorpresa .45s cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 75% 25%; }
+@keyframes doku-sorpresa { from { opacity: 0; transform: scale(.4) rotate(-12deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+
 .doku-ajuste { margin-top: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .doku-respira, .doku-efecto-1, .doku-efecto-2, .doku-zzz { animation: none !important; }
+  .doku-respira, .doku-efecto-1, .doku-efecto-2, .doku-zzz, .doku-efecto-triste, .doku-sorpresa { animation: none !important; }
+  .doku-gota, .doku-signo-1 { animation: none !important; opacity: 1; }
+  .doku-signo-2 { animation: none !important; opacity: 0; }
   .doku-deslizando, .doku-cuerpo, .doku-pupila { transition: none !important; }
 }
 @media print { .doku { display: none; } }
