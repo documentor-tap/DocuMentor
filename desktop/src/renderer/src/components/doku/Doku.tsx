@@ -91,6 +91,8 @@ export function Doku() {
   const [deslizando, setDeslizando] = useState(false)
   const raiz = useRef<HTMLButtonElement>(null)
   const pupila = useRef<HTMLImageElement>(null)
+  /** Hacia dónde miran las pupilas: se conserva al volver a dibujarlas (tras parpadear o cambiar de ánimo). */
+  const mirada = useRef('')
   const arrastre = useRef<{ dx: number; dy: number; x0: number; y0: number; movido: boolean } | null>(null)
   const ultimaActividad = useRef(Date.now())
   const racha = useRef(0)
@@ -138,7 +140,8 @@ export function Doku() {
         const dx = e.clientX - cx, dy = e.clientY - cy
         const d = Math.hypot(dx, dy) || 1
         const max = recorridoOjos(Math.atan2(dy, dx)) * 0.9 * tamano * Math.min(1, d / 120)
-        pupila.current.style.transform = `translate(${((dx / d) * max).toFixed(2)}px, ${((dy / d) * max).toFixed(2)}px)`
+        mirada.current = `translate(${((dx / d) * max).toFixed(2)}px, ${((dy / d) * max).toFixed(2)}px)`
+        pupila.current.style.transform = mirada.current
       })
     }
     const actividad = () => {
@@ -297,7 +300,7 @@ export function Doku() {
             <img src={CAPAS.cuenca} alt="" draggable={false} className="doku-capa" style={{ zIndex: 2 }} />
             {/* La cuenca recorta a la pupila: aunque se mueva, nunca sale del ojo */}
             <span className="doku-capa doku-mascara-ojos" style={{ zIndex: 3, maskImage: `url("${CAPAS.cuenca}")`, WebkitMaskImage: `url("${CAPAS.cuenca}")` }}>
-              <img ref={pupila} src={animo === 'asustado' ? CAPAS.pupilaAsustado : CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" />
+              <img ref={pupila} src={animo === 'asustado' ? CAPAS.pupilaAsustado : CAPAS.pupila} alt="" draggable={false} className="doku-capa doku-pupila" style={{ transform: mirada.current || undefined }} />
             </span>
             <img src={triste ? CAPAS.contornoTriste : CAPAS.contorno} alt="" draggable={false} className="doku-capa" style={{ zIndex: 4 }} />
           </>}

@@ -66,7 +66,13 @@ try {
   for (const [x, y] of [[b0.x + 900, b0.y + 20], [2, b0.y + 20], [b0.x + 20, 2]]) {
     await w.mouse.move(x, y)
     await w.waitForTimeout(200)
-    const m = (await w.locator('.doku-pupila').evaluate((e) => e.style.transform)).match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)
+    // Si justo parpadea, la pupila se vuelve a dibujar sin transformación: se espera al siguiente movimiento
+    let m = null
+    for (let intento = 0; intento < 5 && !m; intento++) {
+      if (intento) { await w.waitForTimeout(200); await w.mouse.move(x + intento, y) ; await w.waitForTimeout(150) }
+      m = (await w.locator('.doku-pupila').evaluate((e) => e.style.transform)).match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)
+    }
+    if (!m) fallo('no se pudo leer la posición de la pupila')
     const d = Math.hypot(+m[1], +m[2])
     if (d > (27 / 1052) * b0.w + 0.05) fallo(`la pupila se fue ${d.toFixed(2)} px hacia ${x},${y}`)
   }

@@ -49,6 +49,8 @@ export function Kardex() {
         <button className="iconbtn" onClick={() => alternarKardex(true)} aria-label="Mostrar cuadernos (Ctrl B)" title="Mostrar cuadernos · Ctrl B">
           <PanelLeftOpen size={18} />
         </button>
+        {/* Nombre visible del panel plegado (vertical en el riel, horizontal en la franja) */}
+        <button className="plegado-nombre" onClick={() => alternarKardex(true)} tabIndex={-1} aria-hidden="true" title="Mostrar cuadernos · Ctrl B">Kárdex</button>
         <button className="iconbtn nuevo" onClick={() => nuevoCuaderno()} aria-label="Nuevo cuaderno (Ctrl N)" title="Nuevo cuaderno · Ctrl N">
           <Plus size={18} />
         </button>
