@@ -13,6 +13,12 @@ interface Paso {
   ancla: string
   titulo: string
   texto: string
+  /** Pasos numerados que se muestran como lista debajo del texto. */
+  lista?: string[]
+  /** Párrafo después de la lista. */
+  despues?: string
+  /** Ancho de la tarjeta (px a tamaño de texto normal); por omisión 380. */
+  ancho?: number
   /** Qué decir si el elemento no está en pantalla (por omisión: aparece al abrir un cuaderno). */
   sinAncla?: string
   /** Prepara la interfaz antes de mostrar el paso (abrir el kárdex, el asistente…). */
@@ -26,7 +32,14 @@ interface Paso {
 const PASOS: Paso[] = [
   {
     ancla: '', titulo: 'Bienvenido a DocuMentor',
-    texto: 'Convierte tus apuntes en material de estudio en tres pasos: 1) crea un cuaderno, 2) agrégale tus apuntes (un .txt, .md o PDF, o texto pegado) y 3) genera flashcards, un examen, un mapa mental o una infografía para estudiar. Todo se guarda solo en tu equipo. Este recorrido toma un minuto: avanza con «Siguiente» o con las flechas ← →.'
+    texto: 'Convierte tus apuntes en material de estudio en tres pasos:',
+    lista: [
+      'Crea un cuaderno para tu tema.',
+      'Agrégale tus apuntes: un archivo .txt, .md o PDF, o texto pegado.',
+      'Genera flashcards, un examen, un mapa mental o una infografía, y estudia.'
+    ],
+    despues: 'Todo se guarda solo en tu equipo. Este recorrido toma un minuto: avanza con «Siguiente» o con las flechas ← →.',
+    ancho: 480
   },
   {
     ancla: 'kardex', titulo: 'Kárdex: tus cuadernos',
@@ -96,6 +109,7 @@ export function TutorialInteractivo() {
   const cerrarTutorial = useApp((s) => s.cerrarTutorial)
   const [i, setI] = useState(0)
   const [rect, setRect] = useState<DOMRect | null>(null)
+  const [altoTarjeta, setAltoTarjeta] = useState(220)
   const tarjeta = useRef<HTMLDivElement>(null)
   const siguienteRef = useRef<HTMLButtonElement>(null)
   const paso = PASOS[i]
@@ -128,19 +142,31 @@ export function TutorialInteractivo() {
     return () => window.removeEventListener('keydown', h, true)
   }, [abierto, cerrarTutorial])
 
+  // Alto real de la tarjeta (para que nunca se salga por abajo); se mide después de dibujarla
+  useLayoutEffect(() => {
+    const h = tarjeta.current?.offsetHeight
+    if (h && Math.abs(h - altoTarjeta) > 1) setAltoTarjeta(h)
+  })
+
   if (!abierto) return null
   const ultimo = i === PASOS.length - 1
 
   // Posición de la tarjeta: debajo del elemento si cabe; si no, arriba o a un lado; centrada si no hay ancla.
-  const ancho = 360
-  let estilo: React.CSSProperties = { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
+  // El ancho crece con el tamaño del texto, pero nunca más que la ventana; la tarjeta siempre queda dentro de ella.
+  const escala = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1
+  const ancho = Math.round(Math.min((paso.ancho ?? 380) * Math.max(1, escala), window.innerWidth - 24))
+  const alto = Math.min(altoTarjeta, window.innerHeight - 24)
+  const dentro = (left: number, top: number): React.CSSProperties => ({
+    left: Math.min(Math.max(12, left), window.innerWidth - ancho - 12),
+    top: Math.min(Math.max(12, top), window.innerHeight - alto - 12)
+  })
+  let estilo = dentro((window.innerWidth - ancho) / 2, (window.innerHeight - alto) / 2)
   if (rect) {
-    const alto = tarjeta.current?.offsetHeight ?? 200
-    const izq = Math.min(Math.max(12, rect.left + rect.width / 2 - ancho / 2), window.innerWidth - ancho - 12)
-    if (rect.bottom + MARGEN + alto + 16 < window.innerHeight) estilo = { left: izq, top: rect.bottom + MARGEN + 10 }
-    else if (rect.top - MARGEN - alto - 16 > 0) estilo = { left: izq, top: rect.top - MARGEN - alto - 10 }
-    else if (rect.right + ancho + 24 < window.innerWidth) estilo = { left: rect.right + 16, top: Math.max(12, rect.top) }
-    else estilo = { left: Math.max(12, rect.left - ancho - 16), top: Math.max(12, rect.top) }
+    const izq = rect.left + rect.width / 2 - ancho / 2
+    if (rect.bottom + MARGEN + alto + 16 < window.innerHeight) estilo = dentro(izq, rect.bottom + MARGEN + 10)
+    else if (rect.top - MARGEN - alto - 16 > 0) estilo = dentro(izq, rect.top - MARGEN - alto - 10)
+    else if (rect.right + ancho + 24 < window.innerWidth) estilo = dentro(rect.right + 16, rect.top)
+    else estilo = dentro(rect.left - ancho - 16, rect.top)
   }
 
   return (
@@ -150,14 +176,18 @@ export function TutorialInteractivo() {
           left: rect.left - MARGEN, top: rect.top - MARGEN, width: rect.width + MARGEN * 2, height: rect.height + MARGEN * 2
         }} />
       ) : <div className="tour-velo" aria-hidden="true" />}
-      <div className="tour-tarjeta" ref={tarjeta} style={{ ...estilo, width: ancho }}>
+      <div className="tour-tarjeta" ref={tarjeta} style={{ ...estilo, width: ancho, maxHeight: window.innerHeight - 24 }}>
         <header>
           <span className="tour-icono"><GraduationCap size={16} /></span>
           <span className="num tour-n">Paso {i + 1} de {PASOS.length}</span>
           <button className="iconbtn" onClick={cerrarTutorial} aria-label="Cerrar el tutorial"><X size={15} /></button>
         </header>
         <h2 id="tour-titulo">{paso.titulo}</h2>
-        <p id="tour-texto">{paso.texto}</p>
+        <div id="tour-texto" className="tour-texto">
+          <p>{paso.texto}</p>
+          {paso.lista && <ol className="tour-lista">{paso.lista.map((t) => <li key={t}>{t}</li>)}</ol>}
+          {paso.despues && <p>{paso.despues}</p>}
+        </div>
         {!rect && paso.ancla && <p className="ajuste-nota">{paso.sinAncla ?? 'Este elemento aparece cuando abres un cuaderno.'}</p>}
         <footer>
           <span className="tour-puntos" aria-hidden="true">{PASOS.map((_, k) => <i key={k} className={k === i ? 'activo' : ''} />)}</span>

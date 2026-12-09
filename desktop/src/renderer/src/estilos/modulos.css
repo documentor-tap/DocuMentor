@@ -261,11 +261,23 @@ select.entrada { appearance: auto; padding-right: 10px; background: var(--superf
 .tour-n { flex: 1; color: var(--n7); font-size: 12px; }
 .tour-tarjeta h2 { margin: 2px 0 0; font-family: var(--font-titulo); font-size: calc(17px * var(--scale)); }
 .tour-tarjeta p { margin: 0; color: var(--n9); line-height: 1.5; }
-.tour-tarjeta footer { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tour-tarjeta footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .tour-tarjeta footer .spacer { flex: 1; }
 .tour-puntos { display: inline-flex; gap: 5px; }
 .tour-puntos i { width: 6px; height: 6px; border-radius: 999px; background: var(--n5); }
 .tour-puntos i.activo { width: 16px; background: var(--accent); }
+/* v2.3 · El texto nunca se sale de la tarjeta: columnas que pueden encogerse, botones que bajan de renglón si no caben
+   y, si la ventana es muy baja, el texto se desplaza dentro de la tarjeta. */
+.tour-tarjeta { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; box-sizing: border-box; }
+.tour-tarjeta > * { min-width: 0; }
+.tour-texto { display: grid; gap: 10px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+.tour-tarjeta footer .btn { flex: none; }
+.tour-puntos { flex-wrap: wrap; min-width: 0; }
+.tour-lista { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 8px; }
+.tour-lista li { counter-increment: paso; display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 8px;
+  border-radius: 12px; background: var(--n2); border: 1px solid var(--line); color: var(--n10); line-height: 1.45; }
+.tour-lista li::before { content: counter(paso); width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; }
 @keyframes tour-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .tour-foco { transition: none; }

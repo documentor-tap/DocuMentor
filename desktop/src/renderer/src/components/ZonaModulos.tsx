@@ -22,7 +22,13 @@ const TIPO_ARRASTRE = 'application/x-documentor-modulo'
 /** Topes de tamaño (px): por debajo de esto el contenido deja de leerse bien. */
 const ANCHO_MINIMO: Record<ModuloId, number> = { kardex: 220, fuentes: 260, estudio: 400, asistente: 240 }
 const ANCHO_MAXIMO = 720
-const ALTO_MINIMO = 160
+/**
+ * Alto mínimo de un panel dentro de una pila. Kárdex: cabecera, «Nuevo cuaderno», «Importar», el buscador y al menos
+ * un cuaderno reciente; Asistente: cabecera, pestañas y la caja para preguntar. Crece con el tamaño del texto.
+ */
+const ALTO_MINIMO_BASE: Record<ModuloId, number> = { kardex: 305, asistente: 190, fuentes: 160, estudio: 160 }
+const escalaTexto = (): number => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1
+const altoMinimo = (m: ModuloId | undefined): number => Math.round((m ? ALTO_MINIMO_BASE[m] : 160) * Math.max(1, escalaTexto()))
 const ANCHO_PLEGADO = 60
 const ALTO_FRANJA = 56      // panel plegado dentro de una pila: franja horizontal
 const PASO_TECLADO = 16
@@ -112,6 +118,24 @@ function anchoColumna(col: ModuloId[], s: Ventana): string {
  * Alturas de cada pila: las elegidas con el divisor y, si hay un panel plegado en la pila, ese panel se vuelve una
  * franja de 56 px y los demás se reparten el resto.
  */
+/**
+ * Sube a su mínimo los paneles que quedaron por debajo (p. ej. al hacer la ventana más baja) y quita lo que falta a
+ * los demás en proporción. Si ni los mínimos caben, reparte en proporción a ellos.
+ */
+function respetarMinimos(fracciones: number[], minimos: number[]): number[] {
+  const sumaMin = minimos.reduce((a, b) => a + b, 0)
+  if (sumaMin >= 1) return minimos.map((m) => m / sumaMin)
+  let f = [...fracciones]
+  for (let vuelta = 0; vuelta < f.length; vuelta++) {
+    const bajos = f.map((x, i) => x < minimos[i]! - 1e-6)
+    if (!bajos.some(Boolean)) break
+    const fijo = f.reduce((a, x, i) => a + (bajos[i] ? minimos[i]! : 0), 0)
+    const libres = f.reduce((a, x, i) => a + (bajos[i] ? 0 : x), 0)
+    f = f.map((x, i) => (bajos[i] ? minimos[i]! : (x / libres) * (1 - fijo)))
+  }
+  return f
+}
+
 function alturasEfectivas(columnas: Distribucion, s: Ventana): Record<string, number[]> {
   const altoPila = Math.max(300, s.alto - 68)
   const r: Record<string, number[]> = {}
@@ -120,7 +144,8 @@ function alturasEfectivas(columnas: Distribucion, s: Ventana): Record<string, nu
     const clave = claveColumna(col)
     const guardadas = proporciones(s.tamanos.alturas[clave], col.length)
     const plegados = col.map((m) => plegado(m, s))
-    if (!plegados.some(Boolean) || plegados.every(Boolean)) { r[clave] = guardadas; continue }
+    if (!plegados.some(Boolean)) { r[clave] = respetarMinimos(guardadas, col.map((m) => altoMinimo(m) / altoPila)); continue }
+    if (plegados.every(Boolean)) { r[clave] = guardadas; continue }
     const franja = ALTO_FRANJA / altoPila
     const resto = 1 - franja * plegados.filter(Boolean).length
     const sumaAbiertos = guardadas.reduce((a, f, i) => a + (plegados[i] ? 0 : f), 0)
@@ -368,7 +393,11 @@ export function DivisoresPaneles() {
   const aplicarAlto = (d: Divisor, alturas: number[], arriba: number, guardar: boolean) => {
     const j = d.indice
     const par = alturas[j]! + alturas[j + 1]!
-    const nueva = Math.min(par - ALTO_MINIMO, Math.max(ALTO_MINIMO, arriba))
+    const minArriba = altoMinimo(d.columna[j]), minAbajo = altoMinimo(d.columna[j + 1])
+    // Si la ventana es tan baja que no caben los dos mínimos, se reparte en proporción a ellos
+    const nueva = par < minArriba + minAbajo
+      ? (par * minArriba) / (minArriba + minAbajo)
+      : Math.min(par - minAbajo, Math.max(minArriba, arriba))
     const lista = alturas.map((h, i) => (i === j ? nueva : i === j + 1 ? par - nueva : h))
     const total = lista.reduce((a, b) => a + b, 0)
     const st = useApp.getState()
