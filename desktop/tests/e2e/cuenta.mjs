@@ -81,9 +81,13 @@ try {
   await w.keyboard.press('Control+N')
   await w.waitForSelector('[data-modulo="asistente"]', { timeout: 8000 })
   if (await w.locator('[data-modulo="kardex"] .asistente').count()) fallo('El asistente sigue dentro del Kárdex')
-  const ordenDe = () => w.evaluate(() => ['kardex', 'fuentes', 'estudio', 'asistente'].map((m) => {
-    const e = document.querySelector(`[data-modulo="${m}"]`); return e ? Number(getComputedStyle(e).order) : null
-  }))
+  // Orden visual (de izquierda a derecha); la ventana es una cuadrícula y ya no usa la propiedad CSS order
+  const ordenDe = () => w.evaluate(() => (() => {
+    const ms = ['kardex', 'fuentes', 'estudio', 'asistente']
+    const cajas = ms.map((m) => { const e = document.querySelector(`[data-modulo="${m}"]`); const r = e?.getBoundingClientRect(); return r ? [m, Math.round(r.left), Math.round(r.top)] : [m, null, null] })
+    const vis = cajas.filter((c) => c[1] !== null).sort((a, b) => a[1] - b[1] || a[2] - b[2])
+    return cajas.map(([m]) => { const i = vis.findIndex((c) => c[0] === m); return i < 0 ? null : i })
+  })())
   ok('orden-inicial', await ordenDe())
   await foto('c01-asistente-modulo')
   await w.locator('[data-modulo="asistente"] .asa-modulo').first().focus()

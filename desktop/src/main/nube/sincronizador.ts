@@ -21,7 +21,7 @@ import type {
 import {
   calificacionActual, claveCuaderno, contarPalabras, cuadernoDesdeJson, esIdValido, esTemaClaro, porcentaje, resumenFuentes, temaDe, TEMAS
 } from '@shared/material'
-import { normalizarLayout } from '@shared/layout'
+import { aplanar, normalizarDistribucion } from '@shared/layout'
 import {
   aplicarPreferenciasRemotas, configNube, idsAnteriores, nubeConfigurada, obtenerPreferencias, olvidarIdAnterior, type ConfigNube
 } from '../configuracion'
@@ -320,7 +320,9 @@ function filaPreferencias(ctx: Ctx, v21: boolean): Record<string, unknown> {
   if (v21) {
     fila.escala_texto = prefs.escalaFuente
     // El tema completo (crema, pizarra, terracota) viaja aquí porque «tema» es claro/oscuro para la v1.2.
-    fila.layout_modulos = { orden: normalizarLayout(prefs.layoutModulos), tema: temaDe(prefs) }
+    // «orden» (lista plana) lo leen las versiones 2.1 y 2.2; «columnas» guarda los paneles apilados (v2.3).
+    const columnas = normalizarDistribucion(prefs.layoutModulos)
+    fila.layout_modulos = { orden: aplanar(columnas), columnas, tema: temaDe(prefs) }
     if (ctx.userId) fila.user_id = ctx.userId
   }
   return fila
@@ -336,7 +338,7 @@ export function preferenciasDesdeFila(f: any): Partial<Preferencias> {
     cambio.modeloPreferido = f.modelo_preferido
   }
   const lm = f?.layout_modulos
-  if (lm && Array.isArray(lm.orden)) cambio.layoutModulos = normalizarLayout(lm.orden)
+  if (lm && (Array.isArray(lm.columnas) || Array.isArray(lm.orden))) cambio.layoutModulos = normalizarDistribucion(Array.isArray(lm.columnas) ? lm.columnas : lm.orden)
   if (lm && TEMAS.includes(lm.tema as Tema)) cambio.tema = lm.tema as Tema
   else if (f?.tema === 'claro' || f?.tema === 'oscuro') cambio.tema = f.tema === 'claro' ? 'crema' : 'pizarra'
   if (cambio.tema) cambio.escena = esTemaClaro(cambio.tema) ? 'amanecer' : 'noche'

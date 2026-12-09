@@ -40,7 +40,7 @@ export function Paleta() {
     { grupo: 'Vista', titulo: esLayoutOriginal(preferencias?.layoutModulos) ? 'Restaurar diseño original (ya está activo)' : 'Restaurar diseño original', ejecutar: () => s.restaurarLayout() },
     { grupo: 'Ayuda', titulo: 'Tutorial / Guía', ejecutar: () => s.set({ tutorialAbierto: true }) },
     { grupo: 'Ayuda', titulo: 'Estado del sistema', ejecutar: () => s.set({ estadoAbierto: true }) },
-    { grupo: 'Ajustes', titulo: 'Configuración y API key', atajo: 'Ctrl ,', ejecutar: () => s.set({ configAbierta: true }) },
+    { grupo: 'Ajustes', titulo: 'Configuración y API key', atajo: 'Ctrl ,', ejecutar: () => s.abrirConfig() },
     { grupo: 'Ajustes', titulo: 'Sincronizar con la nube', ejecutar: () => s.sincronizar(false) },
     { grupo: 'Ajustes', titulo: 'Perfil y nube (cuenta)', ejecutar: () => s.set({ perfilAbierto: true }) }
   ], [lista, cuaderno, preferencias, s])

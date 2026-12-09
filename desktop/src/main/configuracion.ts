@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import type { EstadoConfigNube, EstadoIA, Preferencias } from '@shared/tipos'
 import { analizarClaveAnon, limpiarClave, normalizarUrlSupabase, proyectoDeUrl } from './credenciales'
 import { escenaDeTema, temaDe } from '@shared/material'
-import { normalizarLayout } from '@shared/layout'
+import { normalizarDistribucion } from '@shared/layout'
 
 export const ROUTER_GRATIS = 'openrouter/free'
 export const URL_OPENROUTER = 'https://openrouter.ai/api/v1'
@@ -141,7 +141,7 @@ export function guardarPreferencias(p: Partial<Preferencias>): Preferencias {
   const datos = leer()
   const escala = typeof p.escalaFuente === 'number' ? Math.min(1.4, Math.max(0.85, p.escalaFuente)) : datos.preferencias.escalaFuente
   const cambio = { ...p }
-  if (p.layoutModulos !== undefined) cambio.layoutModulos = normalizarLayout(p.layoutModulos)
+  if (p.layoutModulos !== undefined) cambio.layoutModulos = normalizarDistribucion(p.layoutModulos)
   if (p.tema) cambio.escena = escenaDeTema(p.tema)            // la escena acompaña al tema (compatibilidad)
   else if (p.escena) cambio.tema = temaDe({ escena: p.escena })
   datos.preferencias = { ...datos.preferencias, ...cambio, escalaFuente: escala, actualizadoEn: Date.now() }
@@ -153,7 +153,7 @@ export function guardarPreferencias(p: Partial<Preferencias>): Preferencias {
 export function aplicarPreferenciasRemotas(p: Partial<Preferencias>, fecha: number): Preferencias {
   const datos = leer()
   datos.preferencias = { ...datos.preferencias, ...p, actualizadoEn: fecha }
-  if (p.layoutModulos !== undefined) datos.preferencias.layoutModulos = normalizarLayout(p.layoutModulos)
+  if (p.layoutModulos !== undefined) datos.preferencias.layoutModulos = normalizarDistribucion(p.layoutModulos)
   if (typeof p.escalaFuente === 'number') datos.preferencias.escalaFuente = Math.min(1.4, Math.max(0.85, p.escalaFuente))
   guardar()
   return obtenerPreferencias()

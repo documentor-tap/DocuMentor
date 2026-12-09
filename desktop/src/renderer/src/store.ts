@@ -11,7 +11,7 @@ import type {
 import { normalizarPreset } from '@shared/preset'
 import { ETIQUETA_TIPO } from '@shared/tipos'
 import { ajustar, MAXIMO_MENSAJES_CHAT, predeterminado, rondaDe, estaRespondida } from '@shared/material'
-import { LAYOUT_ORIGINAL, normalizarLayout } from '@shared/layout'
+import { DISTRIBUCION_ORIGINAL, normalizarDistribucion } from '@shared/layout'
 import { avisarDoku } from './components/doku/eventos'
 
 const api = window.documentor
@@ -89,6 +89,9 @@ interface Estado {
   aplicarTituloSugerido(): Promise<void>
   paletaAbierta: boolean
   configAbierta: boolean
+  /** v2.3 · pestaña de Configuración que se muestra (se recuerda mientras la app está abierta). */
+  configPestana: PestanaConfig
+  abrirConfig(pestana?: PestanaConfig): void
   editandoTexto: boolean
 
   // ---------------------------------------------------------------- v2.1
@@ -105,9 +108,11 @@ interface Estado {
   dokuVisible: boolean
   dokuSonido: boolean
   alternarDoku(campo: 'dokuVisible' | 'dokuSonido', valor: boolean): void
+  dokuTamano: TamanoDoku
+  setDokuTamano(t: TamanoDoku): void
   abrirAgregarFuentes(destino?: DestinoFuente): void
   refrescarSesion(): Promise<void>
-  setLayout(orden: ModuloId[]): Promise<void>
+  setLayout(distribucion: ModuloId[][]): Promise<void>
   restaurarLayout(): Promise<void>
   cerrarTutorial(): void
   alternarRespaldo(id: string, activo: boolean): Promise<void>
@@ -136,6 +141,20 @@ interface Estado {
 }
 
 /** Recuerda en este equipo si los paneles laterales quedaron abiertos o plegados. */
+export type PestanaConfig = 'diseno' | 'ia' | 'nube' | 'almacen' | 'privacidad'
+export type TamanoDoku = 'pequeno' | 'mediano' | 'grande'
+/** Tamaño de Doku en píxeles. */
+export const PIXELES_DOKU: Record<TamanoDoku, number> = { pequeno: 44, mediano: 56, grande: 72 }
+
+function leerTamanoDoku(): TamanoDoku {
+  try {
+    const v = localStorage.getItem('dm-doku-tamano')
+    return v === 'pequeno' || v === 'grande' ? v : 'mediano'
+  } catch {
+    return 'mediano'
+  }
+}
+
 function leerPanel(clave: string, inicial: boolean): boolean {
   try {
     const v = localStorage.getItem(clave)
@@ -312,6 +331,11 @@ export const useApp = create<Estado>((set, get) => ({
 
   paletaAbierta: false,
   configAbierta: false,
+  configPestana: 'diseno',
+  abrirConfig(pestana) {
+    // Sin pestaña indicada se abre en la última que se usó
+    set({ configAbierta: true, configPestana: pestana ?? get().configPestana, paletaAbierta: false })
+  },
   editandoTexto: false,
 
   version: '',
@@ -325,6 +349,11 @@ export const useApp = create<Estado>((set, get) => ({
   alternarDoku(campo, v) {
     try { localStorage.setItem(campo === 'dokuVisible' ? 'dm-doku-visible' : 'dm-doku-sonido', v ? '1' : '0') } catch { /* nada */ }
     set({ [campo]: v } as Partial<Estado>)
+  },
+  dokuTamano: leerTamanoDoku(),
+  setDokuTamano(t) {
+    try { localStorage.setItem('dm-doku-tamano', t) } catch { /* nada */ }
+    set({ dokuTamano: t })
   },
   sesion: null,
 
@@ -341,15 +370,15 @@ export const useApp = create<Estado>((set, get) => ({
     }
   },
 
-  async setLayout(orden) {
-    const limpio = normalizarLayout(orden)
+  async setLayout(distribucion) {
+    const limpio = normalizarDistribucion(distribucion)
     const prefs = get().preferencias
     if (prefs) set({ preferencias: { ...prefs, layoutModulos: limpio } })   // respuesta inmediata al soltar
     await get().setPreferencias({ layoutModulos: limpio })
   },
 
   async restaurarLayout() {
-    await get().setLayout([...LAYOUT_ORIGINAL])
+    await get().setLayout(DISTRIBUCION_ORIGINAL.map((c) => [...c]))
     get().alternarKardex(true)
     if (get().cuaderno) get().alternarFuentes(true)
     set({ ampliado: false })

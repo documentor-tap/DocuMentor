@@ -1,19 +1,20 @@
 /**
  * Doku, la mascota de DocuMentor (v2.3).
- * - Flota sobre la app (position: fixed, 56 px) y se arrastra a cualquier lugar; la posición se recuerda en este equipo.
+ * - Flota sobre la app (position: fixed, 44/56/72 px según Configuración) y se arrastra a cualquier lugar; la posición se recuerda en este equipo.
  *   Doble clic: salta con rebote al siguiente panel (Estudio → Asistente → Kárdex). Con el teclado: flechas para moverlo.
  * - Respira en reposo, se aplasta al hacer clic (con un «pop» sintetizado, sin archivos de audio), sigue el cursor
  *   con los ojos y parpadea cada 3.5–5 s.
  * - Rebota mientras la IA trabaja, se alegra con una racha de 3 aciertos o cuando el Asistente responde, y se duerme
  *   tras 2 minutos sin actividad.
- * Se oculta desde Configuración → Apariencia. Respeta «reducir movimiento» del sistema.
+ * Se oculta o cambia de tamaño desde Configuración → Diseño. Respeta «reducir movimiento» del sistema.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { useApp } from '../../store'
+import { PIXELES_DOKU, useApp } from '../../store'
 import { CAPAS, OJOS } from './sprites'
 import { escucharDoku } from './eventos'
 
-export const TAMANO_DOKU = 56
+/** Tamaño actual (Configuración → Diseño → Doku): 44, 56 o 72 px. Se lee al calcular límites fuera de React. */
+let tamano = 56
 const CLAVE_POSICION = 'dm-doku-pos'
 const MARGEN = 8
 const AFK_MS = 2 * 60 * 1000
@@ -23,16 +24,16 @@ type Expresion = 'normal' | 'parpadeo' | 'feliz' | 'dormido'
 interface Punto { x: number; y: number }
 
 const limitar = (p: Punto): Punto => ({
-  x: Math.round(Math.min(Math.max(MARGEN, p.x), window.innerWidth - TAMANO_DOKU - MARGEN)),
-  y: Math.round(Math.min(Math.max(MARGEN + 46, p.y), window.innerHeight - TAMANO_DOKU - MARGEN))
+  x: Math.round(Math.min(Math.max(MARGEN, p.x), window.innerWidth - tamano - MARGEN)),
+  y: Math.round(Math.min(Math.max(MARGEN + 46, p.y), window.innerHeight - tamano - MARGEN))
 })
 
 /** Esquina inferior derecha de cada panel visible, en el orden en que Doku salta entre ellos. */
 function anclas(): Punto[] {
   return ['.col.estudio', '.col.asistente', '.col.kardex', '.col.fuentes']
     .map((sel) => document.querySelector(sel)?.getBoundingClientRect())
-    .filter((r): r is DOMRect => !!r && r.width > TAMANO_DOKU * 1.5)
-    .map((r) => limitar({ x: r.right - TAMANO_DOKU - 16, y: r.bottom - TAMANO_DOKU - 16 }))
+    .filter((r): r is DOMRect => !!r && r.width > tamano * 1.5)
+    .map((r) => limitar({ x: r.right - tamano - 16, y: r.bottom - tamano - 16 }))
 }
 
 function posicionInicial(): Punto {
@@ -41,7 +42,7 @@ function posicionInicial(): Punto {
     if (g && Number.isFinite(g.fx) && Number.isFinite(g.fy)) return limitar({ x: g.fx * window.innerWidth, y: g.fy * window.innerHeight })
   } catch { /* posición dañada: se usa la predeterminada */ }
   // Esquina inferior izquierda (parte baja del Kárdex): no tapa botones ni los avisos, que salen a la derecha
-  return limitar({ x: 28, y: window.innerHeight - TAMANO_DOKU - 28 })
+  return limitar({ x: 28, y: window.innerHeight - tamano - 28 })
 }
 
 function recordar(p: Punto): void {
@@ -70,6 +71,7 @@ function sonarPop(): void {
 
 export function Doku() {
   const visible = useApp((s) => s.dokuVisible)
+  tamano = PIXELES_DOKU[useApp((s) => s.dokuTamano)]
   const sonido = useApp((s) => s.dokuSonido)
   const pensando = useApp((s) => !!s.consultaAsistente || !!s.generando)
 
@@ -93,12 +95,13 @@ export function Doku() {
     temporizadorFeliz.current = window.setTimeout(() => setExpresion((e) => (e === 'feliz' ? 'normal' : e)), 1600)
   }, [])
 
-  // Al cambiar el tamaño de la ventana, Doku no se queda fuera de la pantalla
+  // Al cambiar el tamaño de la ventana (o el de Doku), no se queda fuera de la pantalla
   useEffect(() => {
     const h = () => setPos((p) => limitar(p))
+    h()
     window.addEventListener('resize', h)
     return () => window.removeEventListener('resize', h)
-  }, [])
+  }, [tamano])
 
   // Ojos que siguen al cursor (sin volver a dibujar el componente) y registro de actividad para el modo AFK
   useEffect(() => {
@@ -115,7 +118,7 @@ export function Doku() {
         const cx = r.left + r.width / 2, cy = r.top + r.height * OJOS.centroY
         const dx = e.clientX - cx, dy = e.clientY - cy
         const d = Math.hypot(dx, dy) || 1
-        const max = OJOS.recorrido * TAMANO_DOKU * Math.min(1, d / 120)
+        const max = OJOS.recorrido * tamano * Math.min(1, d / 120)
         pupila.current.style.transform = `translate(${((dx / d) * max).toFixed(2)}px, ${((dy / d) * max).toFixed(2)}px)`
       })
     }
@@ -127,7 +130,8 @@ export function Doku() {
     window.addEventListener('keydown', actividad)
     window.addEventListener('wheel', actividad, { passive: true })
     const afk = window.setInterval(() => {
-      if (Date.now() - ultimaActividad.current >= AFK_MS && expresionRef.current === 'normal') setExpresion('dormido')
+      // También si justo está parpadeando: si no, esa revisión se perdía y tardaba 5 s más en dormirse
+      if (Date.now() - ultimaActividad.current >= AFK_MS && (expresionRef.current === 'normal' || expresionRef.current === 'parpadeo')) setExpresion('dormido')
     }, 5000)
     return () => {
       cancelAnimationFrame(cuadro)
@@ -225,7 +229,7 @@ export function Doku() {
   const ojosAbiertos = expresion === 'normal'
   const clases = ['doku', `doku-${expresion}`, pensando && expresion !== 'dormido' ? 'doku-pensando' : '', apachurrado ? 'doku-apachurrado' : '',
     arrastrando ? 'doku-arrastrando' : '', deslizando ? 'doku-deslizando' : ''].filter(Boolean).join(' ')
-  const estilo = { '--doku': `${TAMANO_DOKU}px`, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` } as CSSProperties
+  const estilo = { '--doku': `${tamano}px`, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` } as CSSProperties
 
   return (
     <button ref={raiz} type="button" className={clases} style={estilo} data-doku

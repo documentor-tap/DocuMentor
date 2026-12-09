@@ -92,6 +92,7 @@ try {
 
   // v2.2.1: interruptor de Ollama en Configuración (sin servidor local: debe mostrar el estado dentro de la sección)
   await w.keyboard.press('Control+,')
+  await w.getByRole('tab', { name: 'Inteligencia artificial' }).click()
   const interruptor = w.getByRole('switch', { name: /Usar Ollama/ })
   await interruptor.scrollIntoViewIfNeeded()
   await foto('06-ollama-apagado')

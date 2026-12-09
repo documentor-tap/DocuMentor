@@ -220,8 +220,11 @@ export interface Preferencias {
   densidad: Densidad
   /** null = modo automático (recomendado); un id «:free» = modelo fijo preferido. */
   modeloPreferido: string | null
-  /** Orden de los módulos (v2.1). Ausente = diseño original. */
-  layoutModulos?: ModuloId[]
+  /**
+   * Distribución de los paneles (v2.3): columnas, cada una con sus paneles de arriba abajo. Ausente = diseño original.
+   * Los datos de la v2.1 (lista plana) se convierten al leerlos.
+   */
+  layoutModulos?: ModuloId[][]
   /** v2.2: modelos locales de Ollama (http://localhost:11434). Ausente = apagado. */
   ollama?: { activo: boolean; modelo: string | null }
   actualizadoEn: number

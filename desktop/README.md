@@ -1,6 +1,6 @@
-# DocuMentor v2.2.1 · App de escritorio (Electron)
+# DocuMentor v2.3.0 · App de escritorio (Electron)
 
-Versión final (2.2.1) de DocuMentor: app de escritorio para Windows que convierte documentos TXT y PDF en
+Versión final (2.3.0) de DocuMentor: app de escritorio para Windows que convierte documentos TXT y PDF en
 flashcards, exámenes (opción múltiple, verdadero/falso y respuesta abierta), mapa mental e infografía con IA
 gratuita (OpenRouter `:free`), IA local opcional (Ollama) o un simulador local sin Internet.
 La v1.2 en Java Swing (raíz del repositorio) no se modificó; ambas leen y escriben los mismos cuadernos
@@ -11,7 +11,7 @@ Supabase (PostgreSQL + Auth, opcional).
 
 ## Instalación rápida (usuario final)
 
-1. Ejecuta `DocuMentor-Setup-2.2.1.exe` (Windows 10/11 de 64 bits). Si SmartScreen avisa, elige
+1. Ejecuta `DocuMentor-Setup-2.3.0.exe` (Windows 10/11 de 64 bits). Si SmartScreen avisa, elige
    «Más información → Ejecutar de todas formas» (el instalador no está firmado).
 2. Abre DocuMentor. Sin configurar nada ya funciona con el **simulador local**.
 3. Opcional: **Configuración → OpenRouter** para pegar una API key gratuita (<https://openrouter.ai/keys>) o
@@ -30,7 +30,7 @@ opcional.
 | 4. Ejecutar | `npm run dev` abre la app con recarga en caliente. |
 | 5. Datos de ejemplo (opcional) | Crea una cuenta en la app (Perfil → Iniciar sesión → Crear cuenta) y ejecuta `supabase/datos_ejemplo.sql` en el SQL Editor: aparecen 2 cuadernos de ejemplo en Perfil → «En tu cuenta, de otros equipos». Sin Supabase, usa **Pegar texto** con `tests/e2e/ejemplo_requisitos.txt` o `tests/datos/hilos.txt`. |
 | 6. Comprobar | `npm run typecheck` y `npm test` (deben pasar todas las pruebas). |
-| 7. Instalador | `npm run dist` genera `dist/DocuMentor-Setup-2.2.1.exe`. |
+| 7. Instalador | `npm run dist` genera `dist/DocuMentor-Setup-2.3.0.exe`. |
 
 Archivos de configuración de ejemplo: `desktop/.env.example` (v2) y `documentor.properties.example` (v1.2, en la
 raíz). Los archivos reales (`.env.local`, `documentor.properties`) están en `.gitignore` y **no** se entregan.
@@ -63,18 +63,28 @@ node tests/e2e/intercambio.mjs "$env:TEMP\documentor-intercambio" # exportar e i
 node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.txt # resumen y preguntas con el simulador local, interruptor de Ollama (DM_MATERIAL=1 genera material antes)
 ```
 
-## Novedades (rama feature/DM-114)
+## Novedades de la v2.3
 
-- **Doku, la mascota** (`src/renderer/src/components/doku/`): 56 px, flota sobre la app y se arrastra a cualquier lugar
+- **Doku, la mascota** (`src/renderer/src/components/doku/`): pequeña (56 px por omisión), flota sobre la app y se arrastra a cualquier lugar
   (la posición se recuerda en este equipo); doble clic la lleva con rebote a la esquina del siguiente panel y las
   flechas del teclado la mueven. Respira, se aplasta al tocarla (con un «pop» de Web Audio, sin archivos de sonido),
   sigue el cursor con los ojos, parpadea, rebota mientras la IA trabaja, se alegra con 3 aciertos seguidos o cuando
-  el Asistente responde, y se duerme tras 2 minutos sin actividad. Se oculta o silencia en Configuración → Apariencia.
+  el Asistente responde, y se duerme tras 2 minutos sin actividad. Se oculta, silencia o cambia de tamaño (pequeño 44 px, mediano 56 px, grande 72 px) en Configuración → Diseño.
   Los 10 PNG del diseño van en `src/renderer/src/assets/doku/` con los nombres de `doku/sprites.ts`; mientras falten,
   se dibuja una versión provisional en SVG con las mismas capas.
 - **Foto de perfil opcional**: no se pide al crear la cuenta; en Perfil, el círculo del avatar permite agregarla,
   cambiarla o quitarla. Se recorta a 160×160 px (JPEG de unos 10 KB), se guarda en este equipo y en
   `public.perfiles.avatar_url` (RLS: cada quien solo edita su fila), no en los metadatos de Auth para no inflar los tokens.
+
+- **Configuración por partes**: un menú de pestañas a la izquierda separa Diseño (tema, lectura y Doku),
+  Inteligencia artificial (OpenRouter, modelo y Ollama), Nube, Almacenamiento y Privacidad. Se recorre con ↑ ↓ y
+  se abre en la última parte usada; «Configurar IA» (Bienvenida y Estado del sistema) abre directo la de IA.
+- **Paneles apilables** (`src/shared/layout.ts`, `ZonaModulos.tsx`): los paneles se sueltan a un lado, arriba o
+  abajo de otro, así que una columna puede tener varios apilados (p. ej. Fuentes debajo del Kárdex). Al arrastrar se
+  marca la mitad del panel donde caerá («Fuentes irá abajo») y una vista previa en miniatura muestra cómo quedará la
+  ventana. La ventana es una cuadrícula CSS; la distribución se guarda como columnas (`[['kardex','fuentes'], …]`)
+  y en la nube viaja también la lista plana `orden` para que la v2.1/2.2 la sigan leyendo. Teclado: ← → cambian de
+  columna, ↑ ↓ apilan.
 
 ## Correcciones de la v2.2.1
 

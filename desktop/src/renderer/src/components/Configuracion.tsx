@@ -1,15 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import {
-  Bot, Cpu, CircleCheck, CircleX, Cloud, ExternalLink, FolderInput, HardDrive, KeyRound, Link2, Palette, PlugZap, RefreshCw, ShieldCheck, Trash2,
+  Bot, Cpu, PawPrint, Sparkles, CircleCheck, CircleX, Cloud, ExternalLink, FolderInput, HardDrive, KeyRound, Link2, Palette, PlugZap, RefreshCw, ShieldCheck, Trash2,
   TriangleAlert, Type
 } from 'lucide-react'
 import type { CatalogoModelos, DiagnosticoNube, EstadoOllama, InfoAlmacen, ModoCambioCarpeta } from '@shared/tipos'
 import { formatearTamano, NOMBRE_TEMA, TEMAS, temaDe } from '@shared/material'
 import { toast } from 'sonner'
-import { avisarError, useApp, valor } from '../store'
-import { Dialogo, Tile } from './ui'
+import { avisarError, useApp, valor, type PestanaConfig, type TamanoDoku } from '../store'
+import { Dialogo, Tile, type Color } from './ui'
 
 const api = window.documentor
+
+/** v2.3 · Configuración dividida en partes. */
+const PESTANAS: { id: PestanaConfig; nombre: string; Icono: typeof Palette; color: Color }[] = [
+  { id: 'diseno', nombre: 'Diseño', Icono: Palette, color: 'c-violet' },
+  { id: 'ia', nombre: 'Inteligencia artificial', Icono: Sparkles, color: 'c-blue' },
+  { id: 'nube', nombre: 'Nube', Icono: Cloud, color: 'c-teal' },
+  { id: 'almacen', nombre: 'Almacenamiento', Icono: HardDrive, color: 'c-amber' },
+  { id: 'privacidad', nombre: 'Privacidad', Icono: ShieldCheck, color: 'c-pink' }
+]
+
+const TAMANOS_DOKU: { id: TamanoDoku; nombre: string }[] = [
+  { id: 'pequeno', nombre: 'Pequeño' }, { id: 'mediano', nombre: 'Mediano' }, { id: 'grande', nombre: 'Grande' }
+]
 
 export function Configuracion() {
   const abierta = useApp((s) => s.configAbierta)
@@ -17,12 +30,25 @@ export function Configuracion() {
   const ia = useApp((s) => s.ia)
   const cuota = useApp((s) => s.cuota)
   const nube = useApp((s) => s.nube)
+  const pestana = useApp((s) => s.configPestana)
   const { set, setPreferencias, actualizarIA, sincronizar } = useApp.getState()
   const [clave, setClave] = useState('')
   const [verificando, setVerificando] = useState(false)
   const [probando, setProbando] = useState(false)
   const [diagnostico, setDiagnostico] = useState<DiagnosticoNube | null>(null)
 
+
+  /** Flechas ↑/↓ (o Inicio/Fin) recorren las pestañas, como en cualquier lista de pestañas vertical. */
+  const moverPestana = (e: KeyboardEvent<HTMLElement>) => {
+    const i = PESTANAS.findIndex((p) => p.id === pestana)
+    const siguiente = e.key === 'ArrowDown' ? (i + 1) % PESTANAS.length : e.key === 'ArrowUp' ? (i - 1 + PESTANAS.length) % PESTANAS.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? PESTANAS.length - 1 : -1
+    if (siguiente < 0) return
+    e.preventDefault()
+    const id = PESTANAS[siguiente]!.id
+    set({ configPestana: id })
+    document.getElementById(`config-tab-${id}`)?.focus()
+  }
 
   const cerrar = () => { setClave(''); setDiagnostico(null); set({ configAbierta: false }) }
 
@@ -80,145 +106,167 @@ export function Configuracion() {
 
   if (!prefs) return null
   return (
-    <Dialogo abierto={abierta} titulo="Configuración" onCerrar={cerrar} ancho={680}>
-      <section className="ajuste">
-        <h3><Tile color="c-violet"><Palette size={15} /></Tile>Apariencia</h3>
-        <div className="temas" role="radiogroup" aria-label="Apariencia">
-          {TEMAS.map((t) => (
-            <button key={t} role="radio" aria-checked={temaDe(prefs) === t} className={`tema ${t}`} onClick={() => setPreferencias({ tema: t })}>
-              <span className="tema-muestra" aria-hidden="true"><i /><i /><i /><b /><b /><b /></span>
-              <span className="tema-nombre">{NOMBRE_TEMA[t]}</span>
+    <Dialogo abierto={abierta} titulo="Configuración" onCerrar={cerrar} ancho={780}>
+      <div className="config">
+        <nav className="config-nav" role="tablist" aria-label="Partes de la configuración" aria-orientation="vertical" onKeyDown={moverPestana}>
+          {PESTANAS.map(({ id, nombre, Icono, color }) => (
+            <button key={id} id={`config-tab-${id}`} role="tab" aria-selected={pestana === id} aria-controls="config-panel"
+              tabIndex={pestana === id ? 0 : -1} className="config-tab" onClick={() => set({ configPestana: id })}>
+              <Tile color={color}><Icono size={15} /></Tile>{nombre}
             </button>
           ))}
+        </nav>
+        <div className="config-panel" id="config-panel" role="tabpanel" aria-labelledby={`config-tab-${pestana}`}>
+          {pestana === 'diseno' && <>
+            <section className="ajuste">
+              <h3><Tile color="c-violet"><Palette size={15} /></Tile>Apariencia</h3>
+              <div className="temas" role="radiogroup" aria-label="Apariencia">
+                {TEMAS.map((t) => (
+                  <button key={t} role="radio" aria-checked={temaDe(prefs) === t} className={`tema ${t}`} onClick={() => setPreferencias({ tema: t })}>
+                    <span className="tema-muestra" aria-hidden="true"><i /><i /><i /><b /><b /><b /></span>
+                    <span className="tema-nombre">{NOMBRE_TEMA[t]}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="ajuste">
+              <h3><Tile color="c-amber"><Type size={15} /></Tile>Lectura</h3>
+              <div className="fila">
+                <span>Tamaño del texto</span>
+                <input type="range" min={0.85} max={1.4} step={0.05} value={prefs.escalaFuente} aria-label="Tamaño del texto"
+                  onChange={(e) => setPreferencias({ escalaFuente: Number(e.target.value) })} />
+                <span className="num valor">{Math.round(prefs.escalaFuente * 100)} %</span>
+              </div>
+              <div className="fila">
+                <span>Densidad</span>
+                <div className="segmentado" role="radiogroup" aria-label="Densidad">
+                  <button role="radio" aria-checked={prefs.densidad === 'comoda'} onClick={() => setPreferencias({ densidad: 'comoda' })}>Cómoda</button>
+                  <button role="radio" aria-checked={prefs.densidad === 'compacta'} onClick={() => setPreferencias({ densidad: 'compacta' })}>Compacta</button>
+                </div>
+              </div>
+            </section>
+
+            <SeccionDoku />
+          </>}
+          {pestana === 'ia' && <>
+            <section className="ajuste">
+              <h3><Tile color="c-blue"><KeyRound size={15} /></Tile>OpenRouter</h3>
+              <p className="ajuste-nota">
+                Solo se usan modelos gratuitos. {ia?.conClave
+                  ? <>Clave activa <span className="mono">{ia.claveEnmascarada}</span> ({ia.origenClave === 'app' ? 'guardada cifrada en este equipo' : 'variable de entorno OPENROUTER_API_KEY'}).</>
+                  : <>Sin clave, DocuMentor genera con el simulador local.</>}
+                {cuota && cuota.limiteHoy >= 0 && <> Hoy llevas {cuota.usadasHoy} de {cuota.limiteHoy} peticiones gratis.</>}
+              </p>
+              <div className="fila">
+                <input type="password" className="entrada" placeholder="sk-or-v1-…" value={clave} onChange={(e) => setClave(e.target.value)}
+                  aria-label="API key de OpenRouter" autoComplete="off" spellCheck={false} />
+                <button className="btn primary" disabled={!clave.trim()} onClick={() => guardarClave(clave)}>Guardar clave</button>
+              </div>
+              <div className="fila acciones">
+                <button className="btn" disabled={!ia?.conClave || verificando} onClick={verificar}>
+                  {verificando ? <RefreshCw size={15} className="girando" /> : <CircleCheck size={15} />}Verificar clave
+                </button>
+                {ia?.origenClave === 'app' && <button className="btn ghost" onClick={() => guardarClave(null)}><Trash2 size={15} />Quitar clave guardada</button>}
+                <span className="spacer" />
+                <button className="btn ghost" onClick={() => api.app.abrirEnlace('openrouter-keys')}><ExternalLink size={15} />Obtener una clave</button>
+              </div>
+            </section>
+
+            <SeccionModelo />
+            <SeccionOllama />
+          </>}
+          {pestana === 'nube' && <>
+            <section className="ajuste">
+              <h3><Tile color="c-teal"><Cloud size={15} /></Tile>Respaldo en la nube</h3>
+              <p className="ajuste-nota">
+                {nube?.configurada
+                  ? <>Tus cuadernos se respaldan automáticamente en la nube. No necesitas configurar nada.</>
+                  : nube?.problema
+                    ? <>La conexión incluida en esta versión tiene un problema: <strong>{nube.problema}</strong></>
+                    : 'Esta versión de DocuMentor no incluye el respaldo en la nube: tus cuadernos se guardan solo en este equipo.'}
+              </p>
+              {(nube?.configurada || nube?.problema) && (
+                <div className="fila acciones">
+                  <button className="btn" onClick={probarNube} disabled={probando}>
+                    {probando ? <RefreshCw size={15} className="girando" /> : <PlugZap size={15} />}{probando ? 'Probando…' : 'Probar conexión'}
+                  </button>
+                  {nube?.configurada && <button className="btn ghost" onClick={() => sincronizar(false)}><RefreshCw size={15} />Sincronizar ahora</button>}
+                  {nube?.configurada && !nube.vinculadoV12 && (
+                    <button className="btn ghost" onClick={vincularV12} title="Usa el mismo código de equipo que la versión anterior de DocuMentor (v1.2) en esta computadora">
+                      <Link2 size={15} />Unir con la versión anterior (v1.2)
+                    </button>
+                  )}
+                  <span className="spacer" />
+                  <span className="ajuste-nota mono" title={nube?.vinculadoV12 ? 'Es el mismo equipo que usa la versión anterior (v1.2)' : 'Código con el que este equipo se identifica en la nube'}>
+                    Equipo {nube?.idDispositivo?.slice(0, 8)}{nube?.vinculadoV12 ? ' · v1.2' : ''}
+                  </span>
+                </div>
+              )}
+              {diagnostico && (
+                <div className={`diag-nube ${diagnostico.ok ? 'ok' : 'falla'}`} role="status" aria-live="polite">
+                  <p className="diag-titulo">
+                    {diagnostico.ok ? <CircleCheck size={16} /> : <CircleX size={16} />}
+                    <span>{diagnostico.mensaje}</span>
+                    <span className="mono diag-ms">{(diagnostico.milisegundos / 1000).toFixed(1)} s</span>
+                  </p>
+                  <ol className="diag-pasos">
+                    {diagnostico.pasos.map((p) => (
+                      <li key={p.nombre} className={p.ok ? 'ok' : 'falla'}>
+                        {p.ok ? <CircleCheck size={14} aria-label="Correcto" /> : <CircleX size={14} aria-label="Falló" />}
+                        <span><strong>{p.nombre}.</strong> {p.detalle}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {diagnostico.sugerencia && <p className="diag-sugerencia"><strong>Qué hacer:</strong> {diagnostico.sugerencia}</p>}
+                </div>
+              )}
+            </section>
+          </>}
+          {pestana === 'almacen' && <SeccionAlmacenamiento />}
+          {pestana === 'privacidad' && <>
+            <section className="ajuste">
+              <h3><Tile color="c-pink"><ShieldCheck size={15} /></Tile>Privacidad</h3>
+              <p className="ajuste-nota">
+                Las claves y la sesión de tu cuenta se cifran con el almacén seguro de Windows y nunca se muestran completas. En Perfil y nube eliges qué
+                cuadernos se respaldan.
+              </p>
+            </section>
+          </>}
         </div>
-        <SeccionDoku />
-      </section>
-
-      <section className="ajuste">
-        <h3><Tile color="c-amber"><Type size={15} /></Tile>Lectura</h3>
-        <div className="fila">
-          <span>Tamaño del texto</span>
-          <input type="range" min={0.85} max={1.4} step={0.05} value={prefs.escalaFuente} aria-label="Tamaño del texto"
-            onChange={(e) => setPreferencias({ escalaFuente: Number(e.target.value) })} />
-          <span className="num valor">{Math.round(prefs.escalaFuente * 100)} %</span>
-        </div>
-        <div className="fila">
-          <span>Densidad</span>
-          <div className="segmentado" role="radiogroup" aria-label="Densidad">
-            <button role="radio" aria-checked={prefs.densidad === 'comoda'} onClick={() => setPreferencias({ densidad: 'comoda' })}>Cómoda</button>
-            <button role="radio" aria-checked={prefs.densidad === 'compacta'} onClick={() => setPreferencias({ densidad: 'compacta' })}>Compacta</button>
-          </div>
-        </div>
-      </section>
-
-      <section className="ajuste">
-        <h3><Tile color="c-blue"><KeyRound size={15} /></Tile>OpenRouter</h3>
-        <p className="ajuste-nota">
-          Solo se usan modelos gratuitos. {ia?.conClave
-            ? <>Clave activa <span className="mono">{ia.claveEnmascarada}</span> ({ia.origenClave === 'app' ? 'guardada cifrada en este equipo' : 'variable de entorno OPENROUTER_API_KEY'}).</>
-            : <>Sin clave, DocuMentor genera con el simulador local.</>}
-          {cuota && cuota.limiteHoy >= 0 && <> Hoy llevas {cuota.usadasHoy} de {cuota.limiteHoy} peticiones gratis.</>}
-        </p>
-        <div className="fila">
-          <input type="password" className="entrada" placeholder="sk-or-v1-…" value={clave} onChange={(e) => setClave(e.target.value)}
-            aria-label="API key de OpenRouter" autoComplete="off" spellCheck={false} />
-          <button className="btn primary" disabled={!clave.trim()} onClick={() => guardarClave(clave)}>Guardar clave</button>
-        </div>
-        <div className="fila acciones">
-          <button className="btn" disabled={!ia?.conClave || verificando} onClick={verificar}>
-            {verificando ? <RefreshCw size={15} className="girando" /> : <CircleCheck size={15} />}Verificar clave
-          </button>
-          {ia?.origenClave === 'app' && <button className="btn ghost" onClick={() => guardarClave(null)}><Trash2 size={15} />Quitar clave guardada</button>}
-          <span className="spacer" />
-          <button className="btn ghost" onClick={() => api.app.abrirEnlace('openrouter-keys')}><ExternalLink size={15} />Obtener una clave</button>
-        </div>
-      </section>
-
-      <SeccionModelo />
-      <SeccionOllama />
-
-
-      <section className="ajuste">
-        <h3><Tile color="c-teal"><Cloud size={15} /></Tile>Respaldo en la nube</h3>
-        <p className="ajuste-nota">
-          {nube?.configurada
-            ? <>Tus cuadernos se respaldan automáticamente en la nube. No necesitas configurar nada.</>
-            : nube?.problema
-              ? <>La conexión incluida en esta versión tiene un problema: <strong>{nube.problema}</strong></>
-              : 'Esta versión de DocuMentor no incluye el respaldo en la nube: tus cuadernos se guardan solo en este equipo.'}
-        </p>
-        {(nube?.configurada || nube?.problema) && (
-          <div className="fila acciones">
-            <button className="btn" onClick={probarNube} disabled={probando}>
-              {probando ? <RefreshCw size={15} className="girando" /> : <PlugZap size={15} />}{probando ? 'Probando…' : 'Probar conexión'}
-            </button>
-            {nube?.configurada && <button className="btn ghost" onClick={() => sincronizar(false)}><RefreshCw size={15} />Sincronizar ahora</button>}
-            {nube?.configurada && !nube.vinculadoV12 && (
-              <button className="btn ghost" onClick={vincularV12} title="Usa el mismo código de equipo que la versión anterior de DocuMentor (v1.2) en esta computadora">
-                <Link2 size={15} />Unir con la versión anterior (v1.2)
-              </button>
-            )}
-            <span className="spacer" />
-            <span className="ajuste-nota mono" title={nube?.vinculadoV12 ? 'Es el mismo equipo que usa la versión anterior (v1.2)' : 'Código con el que este equipo se identifica en la nube'}>
-              Equipo {nube?.idDispositivo?.slice(0, 8)}{nube?.vinculadoV12 ? ' · v1.2' : ''}
-            </span>
-          </div>
-        )}
-        {diagnostico && (
-          <div className={`diag-nube ${diagnostico.ok ? 'ok' : 'falla'}`} role="status" aria-live="polite">
-            <p className="diag-titulo">
-              {diagnostico.ok ? <CircleCheck size={16} /> : <CircleX size={16} />}
-              <span>{diagnostico.mensaje}</span>
-              <span className="mono diag-ms">{(diagnostico.milisegundos / 1000).toFixed(1)} s</span>
-            </p>
-            <ol className="diag-pasos">
-              {diagnostico.pasos.map((p) => (
-                <li key={p.nombre} className={p.ok ? 'ok' : 'falla'}>
-                  {p.ok ? <CircleCheck size={14} aria-label="Correcto" /> : <CircleX size={14} aria-label="Falló" />}
-                  <span><strong>{p.nombre}.</strong> {p.detalle}</span>
-                </li>
-              ))}
-            </ol>
-            {diagnostico.sugerencia && <p className="diag-sugerencia"><strong>Qué hacer:</strong> {diagnostico.sugerencia}</p>}
-          </div>
-        )}
-      </section>
-
-      <SeccionAlmacenamiento />
-
-      <section className="ajuste">
-        <h3><Tile color="c-pink"><ShieldCheck size={15} /></Tile>Privacidad</h3>
-        <p className="ajuste-nota">
-          Las claves y la sesión de tu cuenta se cifran con el almacén seguro de Windows y nunca se muestran completas. En Perfil y nube eliges qué
-          cuadernos se respaldan.
-        </p>
-      </section>
+      </div>
     </Dialogo>
   )
 }
 
-/**
- * v2.2 · Ollama (opcional): modelos locales en http://localhost:11434.
- * Orden de uso: OpenRouter (si hay API key) → Ollama (si está activo) → simulador local.
- */
-/** v2.3 · Doku, la mascota: mostrarla u ocultarla, y su sonido al tocarla. */
+/** v2.3 · Doku, la mascota: mostrarla u ocultarla, su tamaño y su sonido al tocarla. */
 function SeccionDoku() {
   const visible = useApp((s) => s.dokuVisible)
   const sonido = useApp((s) => s.dokuSonido)
-  const alternar = useApp((s) => s.alternarDoku)
+  const tamano = useApp((s) => s.dokuTamano)
+  const { alternarDoku: alternar, setDokuTamano } = useApp.getState()
   return (
-    <>
+    <section className="ajuste">
+      <h3><Tile color="c-amber"><PawPrint size={15} /></Tile>Doku, la mascota</h3>
       <div className="fila-interruptor doku-ajuste">
         <div className="ollama-texto">
-          <strong id="doku-titulo">Mostrar a Doku, la mascota</strong>
-          <small id="doku-desc">Arrástrala a donde quieras; doble clic la cambia de panel</small>
+          <strong id="doku-titulo">Mostrar a Doku</strong>
+          <small id="doku-desc">Arrástralo a donde quieras; doble clic lo cambia de panel</small>
         </div>
         <label className="interruptor" title={visible ? 'Ocultar a Doku' : 'Mostrar a Doku'}>
           <input type="checkbox" role="switch" checked={visible} onChange={(e) => alternar('dokuVisible', e.target.checked)} aria-labelledby="doku-titulo" aria-describedby="doku-desc" />
           <span aria-hidden="true" />
         </label>
       </div>
-      {visible && (
+      {visible && <>
+        <div className="fila">
+          <span>Tamaño</span>
+          <div className="segmentado" role="radiogroup" aria-label="Tamaño de Doku">
+            {TAMANOS_DOKU.map((t) => (
+              <button key={t.id} role="radio" aria-checked={tamano === t.id} onClick={() => setDokuTamano(t.id)}>{t.nombre}</button>
+            ))}
+          </div>
+        </div>
         <div className="fila-interruptor doku-ajuste">
           <div className="ollama-texto">
             <strong id="doku-sonido">Sonido al tocar a Doku</strong>
@@ -229,11 +277,15 @@ function SeccionDoku() {
             <span aria-hidden="true" />
           </label>
         </div>
-      )}
-    </>
+      </>}
+    </section>
   )
 }
 
+/**
+ * v2.2 · Ollama (opcional): modelos locales en http://localhost:11434.
+ * Orden de uso: OpenRouter (si hay API key) → Ollama (si está activo) → simulador local.
+ */
 function SeccionOllama() {
   const prefs = useApp((s) => s.preferencias)
   const { setPreferencias, calcularCapacidad } = useApp.getState()

@@ -89,7 +89,7 @@ export function EstadoSistema() {
               <div><dt>Tiempo de respuesta</dt><dd className="num">{e.ia.latenciaMs !== null ? `${(e.ia.latenciaMs / 1000).toFixed(1)} s · ${hace(e.ia.ultimaPeticion)}` : 'aún no se ha usado'}</dd></div>
               <div><dt>Usos gratis</dt><dd className="num">{cuota && cuota.limiteHoy >= 0 ? `${cuota.usadasHoy} de ${cuota.limiteHoy} hoy` : cuota ? 'sin límite informado' : '—'}</dd></div>
             </dl>
-            <button className="btn ghost" onClick={() => set({ estadoAbierto: false, configAbierta: true })}>Configurar IA</button>
+            <button className="btn ghost" onClick={() => { set({ estadoAbierto: false }); useApp.getState().abrirConfig('ia') }}>Configurar IA</button>
           </article>
 
           <article className="bento-card bc-disco">

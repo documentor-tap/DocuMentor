@@ -17,6 +17,7 @@ import { TutorialInteractivo } from './components/TutorialInteractivo'
 import { Estadisticas } from './components/Estadisticas'
 import { LimiteError } from './components/LimiteError'
 import { Doku } from './components/doku/Doku'
+import { useCuadriculaPrincipal, VistaPreviaDistribucion } from './components/ZonaModulos'
 
 const cerrar = (cambio: Parameters<ReturnType<typeof useApp.getState>['set']>[0]) => useApp.getState().set(cambio)
 
@@ -27,6 +28,7 @@ export function App() {
   const busqueda = useApp((s) => s.busqueda)
   const prefs = useApp((s) => s.preferencias)
   const ampliado = useApp((s) => s.ampliado)
+  const cuadricula = useCuadriculaPrincipal()
   const fuentesAbiertas = useApp((s) => s.fuentesAbiertas)
 
   useEffect(() => { useApp.getState().iniciar() }, [])
@@ -60,7 +62,7 @@ export function App() {
       if (e.ctrlKey && tecla === 'k') { e.preventDefault(); s.set({ paletaAbierta: !s.paletaAbierta }) }
       else if (e.ctrlKey && tecla === 'n') { e.preventDefault(); s.nuevoCuaderno() }
       else if (e.ctrlKey && tecla === 'o') { e.preventDefault(); abrirDocumento() }
-      else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.set({ configAbierta: true }) }
+      else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.abrirConfig() }
       else if (e.ctrlKey && e.shiftKey && tecla === 'f') { e.preventDefault(); s.alternarFuentes() }
       else if (e.ctrlKey && tecla === 'b') { e.preventDefault(); s.alternarKardex() }
       else if (e.ctrlKey && tecla === 'j') { e.preventDefault(); s.alternarAsistente() }
@@ -76,7 +78,8 @@ export function App() {
   return (
     <div className="app">
       <LimiteError nombre="la barra de título" flotante><BarraTitulo /></LimiteError>
-      <div className={`main ${ampliado ? 'ampliado' : ''}`}>
+      <div className={`main ${ampliado ? 'ampliado' : ''}`} style={cuadricula}>
+        <VistaPreviaDistribucion />
         {!ampliado && <LimiteError nombre="el kárdex"><Kardex /></LimiteError>}
         {!listo ? null : sinCuadernos ? <Bienvenida /> : cuaderno ? (
           <>

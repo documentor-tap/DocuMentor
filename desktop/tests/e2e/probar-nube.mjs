@@ -18,6 +18,7 @@ try {
   for (let i = 0; i < 40 && !w; i++) { w = nav.contexts()[0]?.pages().find((p) => !p.url().startsWith('devtools')); if (!w) await new Promise((r) => setTimeout(r, 250)) }
   await w.waitForSelector('.status')
   await w.keyboard.press('Control+,')
+  await w.getByRole('tab', { name: 'Nube' }).click()
   const boton = w.getByRole('button', { name: /Probar conexión/ })
   if (!(await boton.count())) {
     console.log('SIN BOTÓN ·', (await w.locator('.ajuste', { hasText: 'Respaldo en la nube' }).innerText()).replace(/\s+/g, ' '))

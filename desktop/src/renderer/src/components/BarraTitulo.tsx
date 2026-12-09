@@ -7,7 +7,7 @@ import { PildoraEstado } from './EstadoSistema'
 import { BotonPerfil } from './Perfil'
 
 /** Versión de respaldo si el proceso principal aún no la informó (se mantiene igual a package.json). */
-export const VERSION_APP = '2.2.1'
+export const VERSION_APP = '2.3.0'
 
 export function BarraTitulo() {
   const cuaderno = useApp((s) => s.cuaderno)
@@ -69,7 +69,7 @@ export function BarraTitulo() {
           {claro ? <Moon size={16} /> : <Sun size={16} />}
         </button>
         <BotonPerfil />
-        <button className="iconbtn" onClick={() => set({ configAbierta: true })} aria-label="Configuración" title="Configuración">
+        <button className="iconbtn" onClick={() => useApp.getState().abrirConfig()} aria-label="Configuración" title="Configuración">
           <Settings size={16} />
         </button>
       </div>

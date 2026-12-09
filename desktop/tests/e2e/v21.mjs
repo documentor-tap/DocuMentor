@@ -113,7 +113,13 @@ try {
   if (await w.evaluate(() => window.documentor.app.tutorialVisto()) !== true) fallo('tutorialVisto no quedó guardado')
 
   // 5. Layout: arrastrar Estudio antes del Kárdex
-  const ordenDe = () => w.evaluate(() => ['kardex', 'fuentes', 'estudio', 'asistente'].map((m) => [m, getComputedStyle(document.querySelector(`[data-modulo="${m}"]`)).order]))
+  // Orden visual: de izquierda a derecha y, en una misma columna, de arriba abajo
+  const ordenDe = () => w.evaluate(() => { const r = (() => {
+    const ms = ['kardex', 'fuentes', 'estudio', 'asistente']
+    const cajas = ms.map((m) => { const e = document.querySelector(`[data-modulo="${m}"]`); const r = e?.getBoundingClientRect(); return r ? [m, Math.round(r.left), Math.round(r.top)] : [m, null, null] })
+    const vis = cajas.filter((c) => c[1] !== null).sort((a, b) => a[1] - b[1] || a[2] - b[2])
+    return cajas.map(([m]) => { const i = vis.findIndex((c) => c[0] === m); return i < 0 ? null : i })
+  })(); return ['kardex', 'fuentes', 'estudio', 'asistente'].map((m, i) => [m, r[i]]) })
   ok('layout-inicial', await ordenDe())
   await w.evaluate(() => {
     const dt = new DataTransfer()
@@ -136,7 +142,7 @@ try {
   })
   await w.waitForTimeout(300)
   const tras = await ordenDe()
-  if (tras.find(([m]) => m === 'estudio')[1] !== '0') fallo(`Estudio no quedó primero: ${JSON.stringify(tras)}`)
+  if (tras.find(([m]) => m === 'estudio')[1] !== 0) fallo(`Estudio no quedó primero: ${JSON.stringify(tras)}`)
   await foto('06-layout-estudio-primero')
   ok('layout-arrastre', tras)
   // Teclado: asa de Fuentes + flecha izquierda
@@ -144,6 +150,50 @@ try {
   await w.keyboard.press('ArrowLeft')
   await w.waitForTimeout(200)
   ok('layout-teclado', await ordenDe())
+  // v2.3: apilar Fuentes debajo del Kárdex, con la zona marcada y la vista previa mientras se arrastra
+  await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
+  await w.waitForTimeout(300)
+  const previa = await w.evaluate(() => {
+    const dt = new DataTransfer()
+    const destino = document.querySelector('[data-modulo="kardex"]')
+    const r = destino.getBoundingClientRect()
+    document.querySelector('[data-modulo="fuentes"] .asa-modulo').dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }))
+    destino.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.bottom - 20 }))
+    return null
+  })
+  await w.waitForTimeout(150)
+  const zona = await w.locator('[data-modulo="kardex"]').getAttribute('data-destino')
+  const etiqueta = await w.locator('[data-modulo="kardex"]').getAttribute('data-etiqueta')
+  const celdas = await w.locator('.vista-previa .vp-celda').allInnerTexts()
+  await foto('06b-apilar-vista-previa')
+  if (zona !== 'abajo' || !celdas.length) fallo(`Sin zona o vista previa: ${zona} ${celdas}`)
+  ok('apilar-vista-previa', { zona, etiqueta, celdas, previa })
+  await w.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.setData('application/x-documentor-modulo', 'fuentes')
+    const destino = document.querySelector('[data-modulo="kardex"]')
+    const r = destino.getBoundingClientRect()
+    destino.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.bottom - 20 }))
+    document.querySelector('[data-modulo="fuentes"] .asa-modulo').dispatchEvent(new DragEvent('dragend', { bubbles: true }))
+  })
+  await w.waitForTimeout(400)
+  const k = await w.locator('[data-modulo="kardex"]').boundingBox()
+  const f = await w.locator('[data-modulo="fuentes"]').boundingBox()
+  if (Math.abs(k.x - f.x) > 2 || f.y < k.y + k.height - 2) fallo(`Fuentes no quedó debajo del Kárdex: ${JSON.stringify({ k, f })}`)
+  if (await w.locator('.vista-previa').count()) fallo('La vista previa no se cerró al soltar')
+  await foto('06c-apilado')
+  ok('apilado', { kardex: k, fuentes: f, guardado: (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos })
+  // Teclado: ↑ en Fuentes (apilado) la sube arriba del Kárdex; ← la saca a su propia columna
+  await w.locator('[data-modulo="fuentes"] .asa-modulo').focus()
+  await w.keyboard.press('ArrowUp')
+  await w.waitForTimeout(250)
+  const arriba = (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos
+  if (JSON.stringify(arriba[0]) !== JSON.stringify(['fuentes', 'kardex'])) fallo(`↑ no la subió: ${JSON.stringify(arriba)}`)
+  await w.keyboard.press('ArrowLeft')
+  await w.waitForTimeout(250)
+  const fuera = (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos
+  if (JSON.stringify(fuera[0]) !== JSON.stringify(['fuentes'])) fallo(`← no la sacó de la pila: ${JSON.stringify(fuera)}`)
+  ok('apilar-teclado', { arriba, fuera })
   // Persistencia: el orden quedó en las preferencias
   ok('layout-guardado', (await w.evaluate(() => window.documentor.preferencias.obtener())).layoutModulos)
   await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
@@ -155,6 +205,7 @@ try {
   // 6. Configuración > Almacenamiento: cambio de carpeta (migrar) dentro del perfil temporal
   await w.keyboard.press('Control+,')
   await w.waitForSelector('dialog[open] .ajuste')
+  await w.getByRole('tab', { name: 'Almacenamiento' }).click()
   await w.getByRole('heading', { name: 'Almacenamiento' }).scrollIntoViewIfNeeded()
   await foto('07-config-almacenamiento')
   const nueva = join(perfil, 'otra-carpeta')
@@ -166,6 +217,7 @@ try {
   ok('carpeta-original', regreso.valor.info.cuadernos)
 
   // 7. Configuración > IA: modo fijo con el catálogo gratuito
+  await w.getByRole('tab', { name: 'Inteligencia artificial' }).click()
   await w.getByRole('radio', { name: 'Modelo fijo' }).click()
   await w.waitForFunction(() => (document.querySelector('dialog[open] select.entrada')?.options.length ?? 0) > 1, null, { timeout: 25000 }).catch(() => {})
   const opciones = await w.locator('dialog[open] select.entrada option').allInnerTexts()

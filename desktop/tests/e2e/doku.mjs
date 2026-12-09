@@ -1,7 +1,7 @@
 // Doku, la mascota (v2.3), en la app real (perfil temporal, sin nube, sin API key, simulador local):
 // aparece, sigue el cursor con los ojos, se arrastra y recuerda su lugar, salta de panel con doble clic,
 // se aplasta y alegra al tocarlo, rebota mientras la IA genera, celebra una racha de 3 flashcards,
-// se mueve con el teclado y se oculta desde Configuración.
+// se mueve con el teclado, cambia de tamaño y se oculta desde Configuración (pestaña Diseño).
 // Uso: node tests/e2e/doku.mjs <carpeta-capturas> tests/e2e/ejemplo_requisitos.txt
 import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
@@ -141,7 +141,21 @@ try {
 
   // 9. Configuración: ocultar y volver a mostrar
   await w.keyboard.press('Control+,')
+  await w.getByRole('tab', { name: 'Diseño' }).click()
   await w.waitForSelector('#doku-titulo')
+  // Tamaño: Grande (72 px) y de regreso a Mediano (56 px)
+  await w.getByRole('radio', { name: 'Grande' }).click()
+  await w.waitForTimeout(150)
+  const grande = await caja()
+  await w.getByRole('radio', { name: 'Pequeño' }).click()
+  await w.waitForTimeout(150)
+  const pequeno = await caja()
+  await w.getByRole('radio', { name: 'Mediano' }).click()
+  await w.waitForTimeout(150)
+  const mediano = await caja()
+  if (grande.w !== 72 || pequeno.w !== 44 || mediano.w !== 56) fallo(`tamaños ${grande.w} / ${pequeno.w} / ${mediano.w}`)
+  if (await w.evaluate(() => localStorage.getItem('dm-doku-tamano')) !== 'mediano') fallo('no guardó el tamaño')
+  ok('tamaño en Configuración', { grande: grande.w, pequeno: pequeno.w, mediano: mediano.w })
   await w.locator('input[aria-labelledby="doku-titulo"]').uncheck({ force: true })
   await w.waitForTimeout(200)
   if (await doku().count()) fallo('no se ocultó')

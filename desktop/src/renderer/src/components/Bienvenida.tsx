@@ -6,7 +6,6 @@ import { Tile } from './ui'
 
 export function Bienvenida() {
   const ia = useApp((s) => s.ia)
-  const set = useApp((s) => s.set)
   const [pegar, setPegar] = useState(false)
   const [encima, setEncima] = useState(false)
 
@@ -48,7 +47,7 @@ export function Bienvenida() {
           <div className="engine">
             <Cpu size={16} />
             <span><b>Sin API key</b> se usa el simulador local, sin Internet.</span>
-            <button className="btn ghost" onClick={() => set({ configAbierta: true })}><KeyRound size={15} />Configurar OpenRouter</button>
+            <button className="btn ghost" onClick={() => useApp.getState().abrirConfig('ia')}><KeyRound size={15} />Configurar OpenRouter</button>
           </div>
         )}
       </div>
