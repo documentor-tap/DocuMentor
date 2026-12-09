@@ -88,13 +88,16 @@
 .bento-nota { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 12px; }
 .bento-nota.error { overflow-wrap: anywhere; }
 .bento-card .fila.acciones { margin-top: auto; flex-wrap: wrap; }
-.eventos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
-.eventos li { display: grid; grid-template-columns: 16px 44px 54px 1fr; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 10px; font-size: 12.5px; }
+/* Lista con altura máxima: cada fila conserva su alto (flex: none) y la hora no se parte en dos líneas.
+   Las clases de nivel llevan prefijo (ev-info, ev-ok, ev-error): antes la fila «info» heredaba la regla .info de la
+   Infografía (height: 100 %, flex, min-height: 0), se aplastaba a 12 px y su texto se encimaba con la siguiente. */
+.eventos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.eventos li { flex: none; display: grid; grid-template-columns: 16px max-content 64px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; }
 .eventos li:nth-child(odd) { background: var(--n1); }
-.eventos li svg { align-self: center; color: var(--n7); }
-.eventos li.ok svg { color: var(--ok); }
-.eventos li.error svg { color: var(--error); }
-.ev-hora { color: var(--n7); }
+.eventos li svg { margin-top: 2px; color: var(--n7); }
+.eventos li.ev-ok svg { color: var(--ok); }
+.eventos li.ev-error svg { color: var(--error); }
+.ev-hora { color: var(--n7); white-space: nowrap; }
 .ev-area { color: var(--n8); font-weight: 600; }
 .ev-msg { color: var(--n9); overflow-wrap: anywhere; }
 @media (max-width: 1200px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bc-nube { grid-column: 1 / -1; } }

@@ -96,7 +96,7 @@ function Dibujo({ mapa, plegadas, onRama, onSub, colores, seleccion, unLado }: {
               +{mapa.ramas[r.rama].subramas.length}
             </text>
           )}
-          <title>{`${r.completo}${onRama ? ' · clic para plegar o desplegar' : ''}`}</title>
+          <title>{`${r.completo}${onRama ? ' · clic para ocultar o mostrar sus ideas' : ''}`}</title>
         </g>
       ))}
       {subs.map((s) => {
@@ -160,7 +160,7 @@ export function VistaMapa() {
 
   if (generando) return <Esqueleto />
   if (!mapa) {
-    return <Vacio tipo="mapa_mental" texto="Hasta 8 ramas con 6 ideas cada una, a partir de tus fuentes. Podrás hacer zoom, plegar ramas y exportarlo en PNG."
+    return <Vacio tipo="mapa_mental" texto="Hasta 8 ramas con 6 ideas cada una, a partir de tus fuentes. Podrás acercarlo, ocultar o mostrar ramas y guardarlo como imagen."
       accion={<BotonGenerarVisual tipo="mapa_mental" />} />
   }
 
@@ -205,7 +205,7 @@ export function VistaMapa() {
   return (
     <div className="mapa">
       <div className="mapa-barra">
-        <span className="mapa-ayuda" title="Arrastra para mover · rueda para acercar · clic en una rama para plegarla">Clic en una rama para plegarla</span>
+        <span className="mapa-ayuda" title="Arrastra para mover · rueda del mouse para acercar · clic en una rama para ocultar o mostrar sus ideas">Clic en una rama para ocultar o mostrar sus ideas</span>
         <span className="spacer" />
         <button className="iconbtn" onClick={() => zoom(1 / 1.2)} aria-label="Alejar" title="Alejar"><ZoomOut size={16} /></button>
         <span className="val num">{Math.round(vista.k * 100)} %</span>

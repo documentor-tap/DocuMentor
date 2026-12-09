@@ -37,7 +37,7 @@ async function pedir(ruta: string, cuerpo: unknown, tiempoMs: number, senal?: Ab
     if (e instanceof ErrorOllama) throw e
     if (senal?.aborted) throw new ErrorOllama('Generación cancelada.')
     if (control.signal.aborted) throw new ErrorOllama('Ollama tardó demasiado en responder.')
-    throw new ErrorOllama('No se pudo conectar con Ollama en localhost:11434. ¿Está abierto?')
+    throw new ErrorOllama('No se encontró Ollama en este equipo. ¿Está instalado y abierto?')
   } finally {
     clearTimeout(reloj)
     senal?.removeEventListener('abort', cancelar)

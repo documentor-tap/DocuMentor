@@ -417,10 +417,11 @@ export function Perfil() {
             <button className="btn ghost" onClick={salir}><LogOut size={15} />Cerrar sesión</button>
           </div>
           {esquemaV21 === false && (
-            <p className="perfil-aviso error"><TriangleAlert size={15} />La base de Supabase aún no tiene el esquema v2.1. Pide a quien administra el proyecto que ejecute
-              <span className="mono"> supabase/schema_v2.1.sql</span>; mientras tanto se respalda solo por dispositivo.</p>
+            <p className="perfil-aviso error"><TriangleAlert size={15} />Tu cuenta todavía no puede usarse porque la base de datos de la nube no está actualizada. Mientras tanto,
+              tus cuadernos se respaldan solo para este equipo. Avisa a quien administra DocuMentor (debe ejecutar
+              <span className="mono"> supabase/schema_v2.1.sql</span>).</p>
           )}
-          <h4>Equipos vinculados</h4>
+          <h4>Tus equipos</h4>
           {dispositivos.length ? (
             <ul className="perfil-equipos">
               {dispositivos.map((d) => (

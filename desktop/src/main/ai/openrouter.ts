@@ -35,7 +35,7 @@ function errorHttp(codigo: number, cuerpo: string, config: ConfigIA): ErrorIA {
   if (detalle.length > 300) detalle = detalle.slice(0, 300) + '…'
   switch (codigo) {
     case 401:
-      return new ErrorIA(`La API key de OpenRouter no es válida o fue revocada (401).\nClave usada: ${enmascarar(config.apiKey)}` +
+      return new ErrorIA(`La API key de OpenRouter no es válida o ya fue dada de baja.\nClave usada: ${enmascarar(config.apiKey)}` +
         (config.apiKey.startsWith('sk-or-') ? '' : '\nLa clave no empieza con «sk-or-»: no parece una clave de OpenRouter.'), false)
     case 402: return new ErrorIA(`OpenRouter pide saldo para esta petición (402): ${detalle}`, true)
     case 403: return new ErrorIA(detalle.includes('agentic') ? 'Este modelo gratis solo se permite en apps de agentes (403).' : `Petición rechazada (403): ${detalle}`, true)
@@ -74,7 +74,7 @@ async function peticion(config: ConfigIA, metodo: 'GET' | 'POST', ruta: string, 
     if (tipo === 'tiempo') throw new ErrorIA(`El modelo tardó demasiado en responder (más de ${config.timeoutSegundos} s).`, true)
     if (tipo === 'sin_conexion') throw new ErrorIA(`Sin conexión a Internet${detalle ? ` (${detalle})` : ''}.`, false)
     if (tipo === 'certificado') {
-      throw new ErrorIA('No se pudo verificar el certificado de OpenRouter. Suele causarlo un antivirus que revisa HTTPS: agrega openrouter.ai a sus exclusiones.', false)
+      throw new ErrorIA('No se pudo comprobar que la conexión con OpenRouter sea segura. Suele pasar cuando un antivirus revisa las conexiones de Internet: agrega openrouter.ai a sus excepciones.', false)
     }
     throw new ErrorIA(`Error de red al contactar OpenRouter: ${detalle || (e as Error).message}`, true)
   }

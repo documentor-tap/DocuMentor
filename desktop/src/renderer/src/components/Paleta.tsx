@@ -22,8 +22,8 @@ export function Paleta() {
     { grupo: 'Acciones', titulo: 'Nuevo cuaderno', atajo: 'Ctrl N', ejecutar: () => s.nuevoCuaderno() },
     { grupo: 'Acciones', titulo: 'Abrir documento', atajo: 'Ctrl O', ejecutar: abrirDocumento },
     { grupo: 'Acciones', titulo: 'Agregar fuentes (archivo, PDF de contexto o texto)', ejecutar: () => s.abrirAgregarFuentes('principal') },
-    { grupo: 'Acciones', titulo: 'Importar cuaderno (.json)', ejecutar: () => s.importarCuaderno() },
-    ...(cuaderno ? [{ grupo: 'Acciones', titulo: 'Exportar este cuaderno (.json)', ejecutar: () => s.exportarCuaderno(cuaderno.id) }] : []),
+    { grupo: 'Acciones', titulo: 'Importar un cuaderno desde un archivo', ejecutar: () => s.importarCuaderno() },
+    ...(cuaderno ? [{ grupo: 'Acciones', titulo: 'Exportar este cuaderno a un archivo', ejecutar: () => s.exportarCuaderno(cuaderno.id) }] : []),
     { grupo: 'Vista', titulo: 'Mi Progreso', ejecutar: () => s.set({ progresoAbierto: true }) },
     ...(cuaderno ? [
       { grupo: 'Acciones', titulo: 'Generar flashcards', ejecutar: () => s.generar('flashcards') },
@@ -41,7 +41,7 @@ export function Paleta() {
     { grupo: 'Ayuda', titulo: 'Tutorial / Guía', ejecutar: () => s.set({ tutorialAbierto: true }) },
     { grupo: 'Ayuda', titulo: 'Estado del sistema', ejecutar: () => s.set({ estadoAbierto: true }) },
     { grupo: 'Ajustes', titulo: 'Configuración y API key', atajo: 'Ctrl ,', ejecutar: () => s.set({ configAbierta: true }) },
-    { grupo: 'Ajustes', titulo: 'Sincronizar con Supabase', ejecutar: () => s.sincronizar(false) },
+    { grupo: 'Ajustes', titulo: 'Sincronizar con la nube', ejecutar: () => s.sincronizar(false) },
     { grupo: 'Ajustes', titulo: 'Perfil y nube (cuenta)', ejecutar: () => s.set({ perfilAbierto: true }) }
   ], [lista, cuaderno, preferencias, s])
 

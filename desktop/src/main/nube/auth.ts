@@ -77,7 +77,7 @@ function mensajeDeError(estado: number, cuerpo: any): ErrorAuth {
     return new ErrorAuth('Demasiados intentos seguidos. Espera unos minutos y vuelve a intentarlo.', 'limite', estado)
   }
   if (estado === 401 || estado === 403) {
-    return new ErrorAuth(`Supabase rechazó la petición (${estado}). Revisa que la app use la clave anon del proyecto.`, 'clave', estado)
+    return new ErrorAuth(`La nube rechazó la solicitud (código ${estado}). Si sigue pasando, avisa a quien administra DocuMentor.`, 'clave', estado)
   }
   if (estado >= 500) return new ErrorAuth(`El servicio de cuentas de Supabase respondió ${estado}. Intenta más tarde.`, 'servidor', estado)
   return new ErrorAuth(texto ? `Supabase: ${texto.slice(0, 200)}` : `Supabase respondió ${estado}.`, codigo || 'otro', estado)
@@ -100,7 +100,7 @@ async function llamar(cx: ConexionAuth, metodo: 'GET' | 'POST' | 'PUT', ruta: st
   } catch (e) {
     const { tipo, detalle } = clasificarErrorRed(e)
     if (tipo === 'tiempo') throw new ErrorAuth('Supabase no respondió a tiempo. Revisa tu conexión.', 'sin_conexion')
-    if (tipo === 'certificado') throw new ErrorAuth('No se pudo verificar el certificado HTTPS de Supabase (¿antivirus que revisa HTTPS?).', 'sin_conexion')
+    if (tipo === 'certificado') throw new ErrorAuth('No se pudo comprobar que la conexión con la nube sea segura (¿un antivirus revisa tus conexiones de Internet?).', 'sin_conexion')
     throw new ErrorAuth(`Sin conexión con Supabase${detalle ? ` (${detalle})` : ''}.`, 'sin_conexion')
   }
   const texto = await r.text()

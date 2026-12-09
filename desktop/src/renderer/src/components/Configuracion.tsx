@@ -45,7 +45,7 @@ export function Configuracion() {
       const estado = valor(await api.nube.vincularV12())
       if (!estado) return
       set({ nube: estado })
-      toast.success('Vinculado con DocuMentor v1.2', { description: 'Las dos versiones usan ahora el mismo dispositivo en Supabase.' })
+      toast.success('Unido con DocuMentor v1.2', { description: 'Las dos versiones respaldan ahora como el mismo equipo en la nube.' })
       sincronizar(false)
     } catch (e) {
       avisarError(e, 'No se pudo vincular')
@@ -142,7 +142,7 @@ export function Configuracion() {
         <h3><Tile color="c-teal"><Cloud size={15} /></Tile>Respaldo en la nube</h3>
         <p className="ajuste-nota">
           {nube?.configurada
-            ? <>Tus cuadernos se respaldan automáticamente en Supabase (<span className="mono">{nube.host}</span>). No necesitas configurar nada.</>
+            ? <>Tus cuadernos se respaldan automáticamente en la nube. No necesitas configurar nada.</>
             : nube?.problema
               ? <>La conexión incluida en esta versión tiene un problema: <strong>{nube.problema}</strong></>
               : 'Esta versión de DocuMentor no incluye el respaldo en la nube: tus cuadernos se guardan solo en este equipo.'}
@@ -154,13 +154,13 @@ export function Configuracion() {
             </button>
             {nube?.configurada && <button className="btn ghost" onClick={() => sincronizar(false)}><RefreshCw size={15} />Sincronizar ahora</button>}
             {nube?.configurada && !nube.vinculadoV12 && (
-              <button className="btn ghost" onClick={vincularV12} title="Usa el usuario.device.id del documentor.properties de la versión Java">
-                <Link2 size={15} />Vincular con la v1.2
+              <button className="btn ghost" onClick={vincularV12} title="Usa el mismo código de equipo que la versión anterior de DocuMentor (v1.2) en esta computadora">
+                <Link2 size={15} />Unir con la versión anterior (v1.2)
               </button>
             )}
             <span className="spacer" />
-            <span className="ajuste-nota mono" title={nube?.vinculadoV12 ? 'Mismo dispositivo que la v1.2 (Java)' : undefined}>
-              Dispositivo {nube?.idDispositivo?.slice(0, 8)}{nube?.vinculadoV12 ? ' · v1.2' : ''}
+            <span className="ajuste-nota mono" title={nube?.vinculadoV12 ? 'Es el mismo equipo que usa la versión anterior (v1.2)' : 'Código con el que este equipo se identifica en la nube'}>
+              Equipo {nube?.idDispositivo?.slice(0, 8)}{nube?.vinculadoV12 ? ' · v1.2' : ''}
             </span>
           </div>
         )}
@@ -289,7 +289,7 @@ function SeccionOllama() {
             {modelo && !estado?.modelos.includes(modelo) && <option value={modelo}>{modelo} (no encontrado)</option>}
             {estado?.modelos.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button className="btn ghost" onClick={revisar} disabled={buscando} title="Volver a consultar localhost:11434">
+          <button className="btn ghost" onClick={revisar} disabled={buscando} title="Volver a buscar Ollama en este equipo">
             <RefreshCw size={15} className={buscando ? 'girando' : ''} />Detectar
           </button>
         </div>

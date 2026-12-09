@@ -49,7 +49,7 @@ export async function inspeccionar(carpeta: string): Promise<Omit<InfoAlmacen, '
   let detalleIndice = 'El índice coincide con los cuadernos.'
   if (!nombres.includes(INDICE)) {
     indiceOk = ids.size === 0
-    detalleIndice = ids.size ? 'Falta indice.json; se regenera al guardar cualquier cuaderno.' : 'Sin cuadernos todavía.'
+    detalleIndice = ids.size ? 'Falta la lista de cuadernos; se vuelve a crear al guardar cualquier cuaderno.' : 'Sin cuadernos todavía.'
   } else {
     try {
       const indice = JSON.parse(await readFile(join(carpeta, INDICE), 'utf8'))
@@ -62,7 +62,7 @@ export async function inspeccionar(carpeta: string): Promise<Omit<InfoAlmacen, '
       }
     } catch {
       indiceOk = false
-      detalleIndice = 'indice.json está dañado; se regenera al guardar cualquier cuaderno.'
+      detalleIndice = 'La lista de cuadernos está dañada; se vuelve a crear al guardar cualquier cuaderno.'
     }
   }
   if (danados) detalleIndice += ` ${danados} archivo${danados === 1 ? '' : 's'} dañado${danados === 1 ? '' : 's'} (no se listan, pero se conservan).`

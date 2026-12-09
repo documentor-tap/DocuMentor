@@ -19,12 +19,12 @@ interface Paso {
 const PASOS: Paso[] = [
   {
     ancla: 'kardex', titulo: 'Kárdex: tus cuadernos',
-    texto: 'Cada cuaderno tiene su clave y la calificación de tu último examen. Crea uno con Ctrl N y busca entre todos desde aquí. Ctrl B lo pliega.',
+    texto: 'Aquí están todos tus cuadernos, con la calificación de tu último examen. Crea uno con Ctrl N y búscalos desde aquí. Ctrl B oculta o muestra esta lista.',
     preparar: () => useApp.getState().alternarKardex(true)
   },
   {
     ancla: 'asistente', titulo: 'Asistente de estudio',
-    texto: 'Resume tus fuentes, sugiere un título y responde preguntas citando de dónde sacó la respuesta. Es un módulo propio: Ctrl J lo pliega.',
+    texto: 'Resume tus fuentes, sugiere un título y responde preguntas citando de dónde sacó la respuesta. Tiene su propio panel: Ctrl J lo oculta o lo muestra.',
     preparar: () => { useApp.getState().alternarAsistente(true) }
   },
   {
@@ -37,11 +37,11 @@ const PASOS: Paso[] = [
   },
   {
     ancla: 'layout', titulo: 'Acomoda tu espacio',
-    texto: 'Arrastra el asa de la cabecera de Kárdex, Fuentes, Estudio o Asistente para cambiar su orden (o usa ← → con el asa enfocada). «Restaurar diseño original» los regresa a su lugar.'
+    texto: 'Para cambiar el orden de los paneles (Kárdex, Fuentes, Estudio o Asistente), arrastra los seis puntitos ⠿ que están junto a su título. Con el teclado: selecciona esos puntitos con Tab y muévelos con las flechas ← →. «Restaurar diseño original» los regresa a su lugar.'
   },
   {
     ancla: 'perfil', titulo: 'Perfil y nube',
-    texto: 'Opcional: crea una cuenta para ver tus cuadernos en todos tus equipos y elige cuáles se respaldan. La píldora de estado te dice si la IA, el guardado y la nube están bien.'
+    texto: 'Opcional: crea una cuenta para ver tus cuadernos en todos tus equipos y elige cuáles se respaldan. El botón de estado de arriba (el que tiene un punto de color) te avisa si la IA, el guardado y la nube funcionan bien.'
   }
 ]
 

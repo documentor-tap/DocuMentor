@@ -328,7 +328,7 @@ export function idDeProperties(ruta: string): string | null {
  * byte a byte. Usa ISO-8859-1, la codificación de java.util.Properties, igual que la v1.2.
  */
 export function guardarIdEnProperties(ruta: string, id: string): void {
-  if (!ID_VALIDO.test(id)) throw new Error('El ID de dispositivo no es válido.')
+  if (!ID_VALIDO.test(id)) throw new Error('El código de equipo no es válido.')
   const linea = `usuario.device.id=${id}`
   let texto = existsSync(ruta) ? readFileSync(ruta, 'latin1') : ''
   const salto = texto.includes('\r\n') || !texto ? '\r\n' : '\n'
@@ -379,7 +379,7 @@ function compartirId(id: string): void {
 
 /** Usa el ID de la v1.2 como ID de este dispositivo; el anterior queda pendiente de limpieza en la nube. */
 export function vincularIdDispositivo(nuevo: string): boolean {
-  if (!ID_VALIDO.test(nuevo)) throw new Error('El ID de dispositivo no es válido.')
+  if (!ID_VALIDO.test(nuevo)) throw new Error('El código de equipo no es válido.')
   compartirId(nuevo)   // antes que nada: si no, la siguiente búsqueda volvería al ID compartido anterior
   const datos = leer()
   const actual = datos.supabase.idDispositivo
