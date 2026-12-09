@@ -150,7 +150,7 @@ interface Estado {
 }
 
 /** Recuerda en este equipo si los paneles laterales quedaron abiertos o plegados. */
-export type PestanaConfig = 'diseno' | 'ia' | 'nube' | 'almacen' | 'privacidad'
+export type PestanaConfig = 'diseno' | 'ia' | 'nube' | 'almacen' | 'privacidad' | 'atajos'
 /** ¿Todo está como el diseño original? (acomodo, tamaños de los paneles y letra de Estudio y Fuentes) */
 export function usarDisenoOriginal(): boolean {
   return useApp((s) => esLayoutOriginal(s.preferencias?.layoutModulos) && !Object.keys(s.tamanosPaneles.anchos).length &&
@@ -445,7 +445,8 @@ export const useApp = create<Estado>((set, get) => ({
     get().alternarKardex(true)
     if (get().cuaderno) get().alternarFuentes(true)
     set({ ampliado: false })
-    toast.success('Diseño original restaurado', { description: 'Los paneles volvieron a su lugar y a su tamaño, con la letra normal.' })
+    avisarDoku('base')
+    toast.success('Diseño original restaurado', { description: 'Los paneles volvieron a su lugar y a su tamaño, con la letra normal; Doku también regresó a su lugar.' })
   },
 
   cerrarTutorial() {

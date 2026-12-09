@@ -92,7 +92,16 @@ node tests/e2e/asistente.mjs "$env:TEMP\documentor-asistente" tests/datos/hilos.
   dentro de una pila se vuelve una franja horizontal. Los tamaños se recuerdan en este equipo.
 - **Letra por panel**: A− / A+ de Estudio y de Fuentes cambian solo su panel (también en Configuración → Diseño);
   Ctrl + / Ctrl − / Ctrl 0 cambian el texto de toda la app. «Restaurar diseño original» regresa acomodo, tamaños y
-  letra de los paneles.
+  letra de los paneles; también regresa a Doku a la esquina del Kárdex.
+- **Atajos de teclado** (`components/Atajos.tsx`): nueva pestaña en Configuración (también con Ctrl / o desde Ctrl K)
+  con todos los comandos de teclado y ratón agrupados por sección (toda la app, paneles, texto, Kárdex, Flashcards,
+  Examen, Mapa mental, Asistente, buscador, ayuda y Doku), con un buscador.
+- **Tutorial para quien empieza**: 13 pasos; abre con el flujo completo (cuaderno → fuentes → material → estudiar) y
+  recorre Fuentes, Estudio, Asistente, el estado de la IA, Mi Progreso, el buscador, Configuración, la cuenta y Doku.
+  La Bienvenida tiene accesos directos al tutorial y a los atajos.
+- **Correcciones**: los ojos de Doku ya no se salen de la cuenca (la pupila se centró en cada ojo y su recorrido se
+  limita por dirección según la forma real del ojo); Doku ya no salta a la esquina al terminar de generar (la animación
+  del «!» movía a todo Doku); el divisor entre paneles sigue al mouse y no se queda marcado al soltarlo.
 
 ## Correcciones de la v2.2.1
 

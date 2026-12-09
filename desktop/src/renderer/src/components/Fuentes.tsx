@@ -145,7 +145,7 @@ export function Fuentes() {
   }
 
   return (
-    <section className="col fuentes" aria-label="Fuentes" {...modulo}>
+    <section className="col fuentes" aria-label="Fuentes" data-tour="fuentes" {...modulo}>
       <div className="col-head" ref={cabecera}>
         <AsaModulo id="fuentes" />
         <h2>Fuentes</h2>

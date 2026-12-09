@@ -39,6 +39,7 @@ export function Paleta() {
     ...(cuaderno ? [{ grupo: 'Vista', titulo: 'Mostrar u ocultar fuentes', atajo: 'Ctrl Mayús F', ejecutar: () => s.alternarFuentes() }] : []),
     { grupo: 'Vista', titulo: original ? 'Restaurar diseño original (ya está activo)' : 'Restaurar diseño original', ejecutar: () => s.restaurarLayout() },
     { grupo: 'Ayuda', titulo: 'Tutorial / Guía', ejecutar: () => s.set({ tutorialAbierto: true }) },
+    { grupo: 'Ayuda', titulo: 'Atajos de teclado', atajo: 'Ctrl /', ejecutar: () => s.abrirConfig('atajos') },
     { grupo: 'Ayuda', titulo: 'Estado del sistema', ejecutar: () => s.set({ estadoAbierto: true }) },
     { grupo: 'Ajustes', titulo: 'Configuración y API key', atajo: 'Ctrl ,', ejecutar: () => s.abrirConfig() },
     { grupo: 'Ajustes', titulo: 'Sincronizar con la nube', ejecutar: () => s.sincronizar(false) },

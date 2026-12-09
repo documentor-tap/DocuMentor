@@ -97,9 +97,25 @@ export const CAPAS_CON_ARTE = (Object.keys(ARCHIVOS) as CapaDoku[]).filter((c) =
 const OJOS_CON_ARTE = (['base', 'cuenca', 'pupila', 'contorno'] as CapaDoku[]).every((c) => !CAPAS[c].startsWith('data:image/svg'))
 
 /**
- * Geometría de los ojos, en fracciones del lienzo: altura del centro de los ojos y recorrido máximo de la pupila.
- * Arte del diseño (lienzo 1052 px): ojos a 357 px de alto; la pupila (50 % de la cuenca) se mueve hasta 34 px y la cuenca la recorta.
+ * Recorrido máximo de la pupila en 24 direcciones (cada 15°, empezando a la derecha y girando hacia abajo), en px del
+ * lienzo de 1052. Se calculó con la forma real de cada cuenca para que la pupila nunca salga del ojo: el punto claro
+ * siempre queda dentro y el borde oscuro solo se esconde bajo el contorno. Es el mínimo de los dos ojos, así se mueven
+ * juntos. (La cuenca izquierda es más angosta; por eso la pupila se movió al centro de cada ojo y se redujo al 72 %.)
  */
-export const OJOS = OJOS_CON_ARTE
-  ? { centroY: 357 / 1052, recorrido: 34 / 1052 }
-  : { centroY: 27 / 64, recorrido: 3 / 64 }
+const LIMITES_ARTE = [9, 11, 14, 19, 17, 18, 21, 16, 14, 13, 12, 12, 14, 16, 19, 22, 24, 27, 27, 18, 13, 10, 10, 10]
+
+/**
+ * Geometría de los ojos, en fracciones del lienzo: altura del centro de los ojos y recorrido de la pupila por dirección.
+ * Arte del diseño (lienzo 1052 px): ojos a 350 px de alto.
+ */
+export const OJOS: { centroY: number; limites: readonly number[] } = OJOS_CON_ARTE
+  ? { centroY: 350 / 1052, limites: LIMITES_ARTE.map((v) => v / 1052) }
+  : { centroY: 27 / 64, limites: Array.from({ length: 24 }, () => 3 / 64) }
+
+/** Recorrido permitido (fracción del lienzo) hacia el ángulo dado, interpolando entre las 24 direcciones. */
+export function recorridoOjos(angulo: number): number {
+  const n = OJOS.limites.length
+  const pos = (((angulo / (2 * Math.PI)) * n) % n + n) % n
+  const i = Math.floor(pos), f = pos - i
+  return OJOS.limites[i]! * (1 - f) + OJOS.limites[(i + 1) % n]! * f
+}

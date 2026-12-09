@@ -62,6 +62,15 @@ try {
   const t = await w.locator('.doku-pupila').evaluate((e) => e.style.transform)
   if (!/translate\(/.test(t) || t === 'translate(0px, 0px)') fallo('las pupilas no se movieron: ' + t)
   ok('ojos siguen el cursor', t)
+  // Las pupilas no se salen del ojo: con el cursor lejos a la derecha o a la izquierda se mueven poco (≤ 27/1052 del tamaño)
+  for (const [x, y] of [[b0.x + 900, b0.y + 20], [2, b0.y + 20], [b0.x + 20, 2]]) {
+    await w.mouse.move(x, y)
+    await w.waitForTimeout(200)
+    const m = (await w.locator('.doku-pupila').evaluate((e) => e.style.transform)).match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)
+    const d = Math.hypot(+m[1], +m[2])
+    if (d > (27 / 1052) * b0.w + 0.05) fallo(`la pupila se fue ${d.toFixed(2)} px hacia ${x},${y}`)
+  }
+  await doku().screenshot({ path: join(salida, '01b-ojos-izquierda.png') })
 
   // 3. Arrastrar y soltar: se queda donde lo dejo y lo recuerda
   await w.mouse.move(b0.x + 28, b0.y + 28)
@@ -117,6 +126,10 @@ try {
     window.__doku = new Set()
     const el = document.querySelector('[data-doku]')
     new MutationObserver(() => el.classList.forEach((c) => window.__doku.add(c))).observe(el, { attributes: true, attributeFilter: ['class'] })
+    // Lugar en pantalla en cada cuadro: al generar y al terminar no debe irse a la esquina (v2.3: la animación del «!» lo movía)
+    window.__dokuLugares = new Set()
+    const medir = () => { const r = el.getBoundingClientRect(); window.__dokuLugares.add(`${Math.round(r.left / 4)},${Math.round(r.top / 4)}`); window.__dokuRaf = requestAnimationFrame(medir) }
+    cancelAnimationFrame(window.__dokuRaf); medir()
   })
   const vistas = () => w.evaluate(() => [...window.__doku])
   await vigilar()
@@ -128,6 +141,9 @@ try {
   ok('pensando y listo', v7)
   if (!v7.includes('doku-feliz')) fallo('no se alegró al terminar la generación')
   if (!v7.includes('doku-sorpresa')) fallo('no mostró «!» al terminar la generación')
+  const lugares7 = await w.evaluate(() => [...window.__dokuLugares])
+  if (lugares7.length > 3) fallo('Doku se movió de su lugar al generar: ' + lugares7.join(' | '))
+  ok('se queda en su lugar al generar', lugares7)
 
   // 8. Racha de 3 flashcards «Bien»: se alegra (2 aciertos no bastan)
   await w.waitForTimeout(1800)
@@ -192,6 +208,15 @@ try {
   const despues = await caja()
   if (Math.abs(antes.x - despues.x) > 2 || Math.abs(antes.y - despues.y) > 2) fallo(`posición tras recargar ${JSON.stringify(antes)} → ${JSON.stringify(despues)}`)
   ok('posición recordada', despues)
+  // 10b. «Restaurar diseño original» también regresa a Doku a la esquina del Kárdex y olvida su lugar
+  await w.getByRole('button', { name: 'Aumentar la letra de Estudio' }).click()
+  await w.getByRole('button', { name: 'Restaurar diseño original' }).first().click()
+  await w.waitForTimeout(1100)
+  const base = await caja()
+  const kardexBase = await w.locator('.col.kardex').boundingBox()
+  if (Math.abs(base.x + base.w + 20 - (kardexBase.x + kardexBase.width)) > 3) fallo(`no regresó a la esquina del Kárdex: ${JSON.stringify({ base, kardexBase })}`)
+  if (await w.evaluate(() => localStorage.getItem('dm-doku-pos'))) fallo('siguió guardado el lugar anterior')
+  ok('regresa con el diseño original', base)
   // 11. Modo AFK: tras 2 minutos sin actividad se duerme; al mover el mouse despierta
   await w.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 3 * 60 * 1000 })
   await w.waitForTimeout(5600)

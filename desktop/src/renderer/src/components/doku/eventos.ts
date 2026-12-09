@@ -7,6 +7,7 @@ export type EventoDoku =
   | 'fallo'        // flashcard «Difícil» o pregunta incorrecta (reinicia la racha)
   | 'listo'        // el Asistente respondió o terminó una generación
   | 'error'        // algo falló (se mostró un aviso de error)
+  | 'base'         // se restauró el diseño original: Doku vuelve a su lugar inicial (esquina del Kárdex)
 
 const NOMBRE = 'documentor:doku'
 

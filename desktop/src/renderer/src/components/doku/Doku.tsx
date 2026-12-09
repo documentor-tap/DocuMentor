@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { useApp } from '../../store'
-import { CAPAS, OJOS } from './sprites'
+import { CAPAS, OJOS, recorridoOjos } from './sprites'
 import { escucharDoku } from './eventos'
 
 /** Tamaño actual (Configuración → Diseño → Doku): 44, 56 o 72 px. Se lee al calcular límites fuera de React. */
@@ -137,7 +137,7 @@ export function Doku() {
         const cx = r.left + r.width / 2, cy = r.top + r.height * OJOS.centroY
         const dx = e.clientX - cx, dy = e.clientY - cy
         const d = Math.hypot(dx, dy) || 1
-        const max = OJOS.recorrido * tamano * Math.min(1, d / 120)
+        const max = recorridoOjos(Math.atan2(dy, dx)) * 0.9 * tamano * Math.min(1, d / 120)
         pupila.current.style.transform = `translate(${((dx / d) * max).toFixed(2)}px, ${((dy / d) * max).toFixed(2)}px)`
       })
     }
@@ -180,6 +180,18 @@ export function Doku() {
   // Eventos de estudio: racha de aciertos y respuestas listas
   useEffect(() => escucharDoku((e) => {
     ultimaActividad.current = Date.now()
+    if (e === 'base') {
+      // Olvida el lugar elegido y se desliza a la esquina del Kárdex (cuando los paneles ya se acomodaron)
+      try { localStorage.removeItem(CLAVE_POSICION) } catch { /* nada */ }
+      window.setTimeout(() => {
+        const p = lugarInicial()
+        if (!p) return
+        setDeslizando(true)
+        setPos(p)
+        window.setTimeout(() => setDeslizando(false), 650)
+      }, 150)
+      return
+    }
     if (e === 'fallo') { racha.current = 0; sentir('triste', 1500); return }
     if (e === 'error') { sentir('asustado', 1600); return }
     if (e === 'acierto') {
@@ -272,7 +284,7 @@ export function Doku() {
   const estilo = { '--doku': `${tamano}px`, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` } as CSSProperties
 
   return (
-    <button ref={raiz} type="button" className={clases} style={estilo} data-doku
+    <button ref={raiz} type="button" className={clases} style={estilo} data-doku data-tour="doku"
       aria-label="Doku, la mascota. Arrástralo para moverlo, doble clic para cambiarlo de panel o flechas del teclado."
       title={expresion === 'dormido' ? 'Doku está dormido · muévete para despertarlo' : 'Doku · arrástrame o haz doble clic'}
       onPointerDown={alPresionar} onPointerMove={alMover} onPointerUp={alSoltar} onPointerCancel={alSoltar}
@@ -309,7 +321,7 @@ export function Doku() {
           <img src={CAPAS.interrogacion1} alt="" draggable={false} className="doku-capa doku-efecto doku-signo doku-signo-1" />
           <img src={CAPAS.interrogacion2} alt="" draggable={false} className="doku-capa doku-efecto doku-signo doku-signo-2" />
         </>}
-        {animo === 'sorpresa' && <img src={CAPAS.sorpresa} alt="" draggable={false} className="doku-capa doku-efecto doku-sorpresa" />}
+        {animo === 'sorpresa' && <img src={CAPAS.sorpresa} alt="" draggable={false} className="doku-capa doku-efecto doku-signo-sorpresa" />}
       </span>
     </button>
   )

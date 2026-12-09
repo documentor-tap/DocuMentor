@@ -221,3 +221,19 @@ button:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .panel, .dialogo[open] { animation: none; }
 }
+
+/* v2.3 · Configuración → Atajos de teclado */
+.atajos-buscar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--n1); color: var(--n7); }
+.atajos-buscar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.atajos-buscar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--n10); font: inherit; font-size: 13px; }
+.atajos-lista { margin: 0; display: grid; gap: 2px; }
+.atajo { display: grid; grid-template-columns: minmax(150px, 38%) 1fr; gap: 14px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.atajo:nth-child(odd) { background: var(--n2); }
+.atajo dt { margin: 0; }
+.atajo dd { margin: 0; color: var(--n9); font-size: 13px; line-height: 1.45; }
+.atajo-teclas { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.atajo-teclas kbd, .ajuste-nota kbd { white-space: nowrap; }
+.atajo-teclas kbd { font: 600 11.5px/1 var(--font-mono, monospace); padding: 4px 7px; border-radius: 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; background: var(--n1); color: var(--n10); }
+.atajo-o { color: var(--n7); font-size: 12px; }
+.atajos-vacio { display: flex; align-items: center; gap: 6px; padding-top: 14px; }
+@media (max-width: 640px) { .atajo { grid-template-columns: 1fr; gap: 4px; } }

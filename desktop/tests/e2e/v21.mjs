@@ -52,13 +52,17 @@ try {
   await w.waitForSelector('.tour-tarjeta', { timeout: 6000 })
   await foto('01-tutorial-paso1')
   const titulos = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 20 && await w.locator('.tour-tarjeta').count(); i++) {
     titulos.push(await w.locator('#tour-titulo').innerText())
     if (i === 2) await foto('02-tutorial-agregar-fuentes')
     await w.locator('.tour-tarjeta .btn.primary').click()
     await w.waitForTimeout(120)
   }
   if (await w.locator('.tour').count()) fallo('El tutorial no se cerró al terminar')
+  // v2.3: el recorrido explica el flujo completo y termina con la ayuda, los atajos y Doku
+  for (const t of ['Bienvenido a DocuMentor', 'Fuentes: lee tu documento', 'Estudio: genera y practica', 'Buscador y atajos', 'Configuración', 'Doku, tu compañero']) {
+    if (!titulos.includes(t)) fallo(`Falta el paso «${t}» del tutorial: ${titulos.join(' | ')}`)
+  }
   ok('tutorial', titulos)
 
   // 2. Estado del sistema (sin barra inferior)
@@ -198,6 +202,9 @@ try {
   await w.getByRole('button', { name: 'Restaurar diseño original' }).click()
   await w.waitForTimeout(400)
   const base = await w.evaluate(() => window.documentor.preferencias.obtener().then((p) => p.layoutModulos ?? null))
+  // Ocultar y volver a mostrar Fuentes vuelve a crear el panel: el divisor debe seguir al panel nuevo (antes se quedaba fijo)
+  await w.keyboard.press('Control+Shift+F'); await w.waitForTimeout(250)
+  await w.keyboard.press('Control+Shift+F'); await w.waitForTimeout(400)
   const div = w.locator('[data-divisor="ancho"][data-columna="fuentes"]')
   const caja0 = await w.locator('[data-modulo="fuentes"]').boundingBox()
   const d0 = await div.boundingBox()
@@ -205,9 +212,13 @@ try {
   await w.mouse.down()
   await w.mouse.move(d0.x + d0.width / 2 - 120, d0.y + d0.height / 2, { steps: 8 })
   await foto('06d-divisor-arrastrando')
+  await w.waitForTimeout(120)
+  const dMedio = await div.boundingBox()
+  if (Math.abs(dMedio.x - (d0.x - 120)) > 6) fallo(`La línea del divisor no siguió al mouse: ${d0.x} → ${dMedio.x} (esperado ${d0.x - 120})`)
   await w.mouse.up()
   await w.waitForTimeout(350)
   const caja1 = await w.locator('[data-modulo="fuentes"]').boundingBox()
+  if (await div.evaluate((e) => e === document.activeElement)) fallo('El divisor se quedó marcado (con foco) al soltarlo')
   if (Math.abs(caja1.width - caja0.width - 120) > 4) fallo(`El divisor no ensanchó Fuentes: ${caja0.width} → ${caja1.width}`)
   // Tope: arrastrar muchísimo no deja a Estudio con menos de su mínimo
   const d1 = await div.boundingBox()
@@ -310,6 +321,20 @@ try {
   await foto('09-tutorial-desde-paleta')
   await w.keyboard.press('Escape')
 
+  // v2.3: Ctrl / abre Configuración → Atajos de teclado, con todos los comandos por sección y un buscador
+  await w.keyboard.press('Control+/')
+  await w.waitForSelector('.atajos-lista')
+  const gruposAtajos = await w.locator('.atajos-grupo h3').allInnerTexts()
+  if (gruposAtajos.length < 10) fallo(`Pocas secciones de atajos: ${gruposAtajos.length}`)
+  const totalAtajos = await w.locator('.atajo').count()
+  await foto('09b-atajos')
+  await w.getByLabel('Buscar un atajo').fill('examen')
+  const filtrados = await w.locator('.atajo').count()
+  if (!filtrados || filtrados >= totalAtajos) fallo(`El buscador de atajos no filtró: ${filtrados} de ${totalAtajos}`)
+  await w.getByRole('button', { name: 'Cerrar' }).first().click().catch(() => w.keyboard.press('Escape'))
+  await w.waitForSelector('.atajos-lista', { state: 'detached', timeout: 3000 }).catch(async () => { await w.keyboard.press('Escape'); await w.keyboard.press('Escape') })
+  ok('atajos', { secciones: gruposAtajos.length, atajos: totalAtajos, filtrados })
+
   // 9. Modo oscuro de los modales nuevos
   // (la app bloquea las navegaciones, así que no se recarga: se usa el botón de modo oscuro)
   await w.getByRole('button', { name: 'Cambiar a modo oscuro' }).click()
@@ -323,6 +348,28 @@ try {
   await w.getByRole('radio', { name: /PDF de contexto/ }).click()
   await foto('11-agregar-contexto-oscuro')
   await w.keyboard.press('Escape')
+
+  // 10. Con un cuaderno nuevo (los paneles se vuelven a crear) la línea del divisor sigue al mouse mientras se arrastra
+  await w.keyboard.press('Control+n')
+  await w.waitForTimeout(600)
+  if (!(await w.locator('[data-modulo="fuentes"]').count())) { await w.keyboard.press('Control+Shift+F'); await w.waitForTimeout(400) }
+  const divN = w.locator('[data-divisor="ancho"][data-columna="fuentes"]')
+  const n0 = await divN.boundingBox()
+  await w.mouse.move(n0.x + n0.width / 2, n0.y + n0.height / 2)
+  await w.mouse.down()
+  await w.mouse.move(n0.x + n0.width / 2 - 80, n0.y + n0.height / 2, { steps: 6 })
+  await w.waitForTimeout(120)
+  const nMedio = await divN.boundingBox()
+  await w.mouse.up()
+  if (Math.abs(nMedio.x - (n0.x - 80)) > 6) fallo(`Cuaderno nuevo: la línea del divisor no siguió al mouse (${n0.x} → ${nMedio.x})`)
+  // Y al cambiar el tamaño de la ventana, la línea queda pegada al borde de Fuentes (antes se quedaba en el lugar viejo)
+  const vista = w.viewportSize() ?? await w.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  await w.setViewportSize({ width: vista.width - 260, height: vista.height })
+  await w.waitForTimeout(500)
+  const nTras = await divN.boundingBox(), fTras = await w.locator('[data-modulo="fuentes"]').boundingBox()
+  await w.setViewportSize(vista)
+  if (Math.abs(nTras.x + nTras.width / 2 - fTras.x) > 10) fallo(`Tras cambiar el tamaño de la ventana la línea del divisor quedó en ${nTras.x} y Fuentes empieza en ${fTras.x}`)
+  ok('divisor-cuaderno-nuevo', { antes: Math.round(n0.x), durante: Math.round(nMedio.x), ventana: [Math.round(nTras.x), Math.round(fTras.x)] })
   resultado.ok = true
 } catch (e) {
   resultado.ok = false

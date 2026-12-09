@@ -1,13 +1,14 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import {
   Bot, Cpu, PawPrint, Sparkles, CircleCheck, CircleX, Cloud, ExternalLink, FolderInput, HardDrive, KeyRound, Link2, Palette, PlugZap, RefreshCw, ShieldCheck, Trash2,
-  TriangleAlert, Type
+  TriangleAlert, Type, Keyboard
 } from 'lucide-react'
 import type { CatalogoModelos, DiagnosticoNube, EstadoOllama, InfoAlmacen, ModoCambioCarpeta } from '@shared/tipos'
 import { formatearTamano, NOMBRE_TEMA, TEMAS, temaDe } from '@shared/material'
 import { toast } from 'sonner'
 import { avisarError, DOKU_INICIAL, DOKU_MAX, DOKU_MIN, ESCALA_PANEL_MAX, ESCALA_PANEL_MIN, useApp, valor, type PanelConLetra, type PestanaConfig } from '../store'
 import { Dialogo, Tile, type Color } from './ui'
+import { SeccionAtajos } from './Atajos'
 
 const api = window.documentor
 
@@ -17,7 +18,8 @@ const PESTANAS: { id: PestanaConfig; nombre: string; Icono: typeof Palette; colo
   { id: 'ia', nombre: 'Inteligencia artificial', Icono: Sparkles, color: 'c-blue' },
   { id: 'nube', nombre: 'Nube', Icono: Cloud, color: 'c-teal' },
   { id: 'almacen', nombre: 'Almacenamiento', Icono: HardDrive, color: 'c-amber' },
-  { id: 'privacidad', nombre: 'Privacidad', Icono: ShieldCheck, color: 'c-pink' }
+  { id: 'privacidad', nombre: 'Privacidad', Icono: ShieldCheck, color: 'c-pink' },
+  { id: 'atajos', nombre: 'Atajos de teclado', Icono: Keyboard, color: 'c-blue' }
 ]
 
 export function Configuracion() {
@@ -226,6 +228,7 @@ export function Configuracion() {
             </section>
           </>}
           {pestana === 'almacen' && <SeccionAlmacenamiento />}
+          {pestana === 'atajos' && <SeccionAtajos />}
           {pestana === 'privacidad' && <>
             <section className="ajuste">
               <h3><Tile color="c-pink"><ShieldCheck size={15} /></Tile>Privacidad</h3>

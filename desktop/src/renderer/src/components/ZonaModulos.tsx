@@ -255,7 +255,13 @@ interface Divisor {
   indice: number
 }
 
-/** Mide los paneles (relativo a .main) cada vez que cambian de tamaño. */
+/** Pide medir de nuevo desde fuera (p. ej. en cada movimiento de un divisor). */
+let pedirMedida: () => void = () => undefined
+
+/**
+ * Mide los paneles (relativo a .main) cada vez que cambian de tamaño. Al cambiar de cuaderno los paneles se vuelven a
+ * crear: un MutationObserver vuelve a observar los nuevos (si no, el indicador del divisor se quedaba en su lugar).
+ */
 function useCajas(dependencias: unknown[]): Record<string, Caja> {
   const [cajas, setCajas] = useState<Record<string, Caja>>({})
   useLayoutEffect(() => {
@@ -275,11 +281,21 @@ function useCajas(dependencias: unknown[]): Record<string, Caja> {
       })
     }
     const ro = new ResizeObserver(medir)
-    ro.observe(main)
-    main.querySelectorAll(':scope > [data-modulo]').forEach((e) => ro.observe(e))
+    const observar = () => {
+      ro.disconnect()
+      ro.observe(main)
+      main.querySelectorAll(':scope > [data-modulo]').forEach((e) => ro.observe(e))
+      medir()
+    }
+    const mo = new MutationObserver(observar)
+    mo.observe(main, { childList: true })
     main.addEventListener('transitionend', medir)
-    medir()
-    return () => { ro.disconnect(); main.removeEventListener('transitionend', medir); cancelAnimationFrame(cuadro) }
+    pedirMedida = medir
+    observar()
+    return () => {
+      ro.disconnect(); mo.disconnect(); main.removeEventListener('transitionend', medir); cancelAnimationFrame(cuadro)
+      pedirMedida = () => undefined
+    }
   }, dependencias) // eslint-disable-line react-hooks/exhaustive-deps
   return cajas
 }
@@ -388,10 +404,12 @@ export function DivisoresPaneles() {
       if (d.tipo === 'ancho') aplicarAncho(d, inicial + d.signo * (ev.clientX - x0), inicial, guardar)
       else aplicarAlto(d, alturas, alturas[d.indice]! + (ev.clientY - y0), guardar)
     }
-    const mover = (ev: PointerEvent) => aplicar(ev, false)
+    const mover = (ev: PointerEvent) => { aplicar(ev, false); pedirMedida() }
     const soltar = (ev: PointerEvent) => {
       aplicar(ev, true)
       delete document.documentElement.dataset.redimensionando
+      pedirMedida()
+      el.blur()   // sin foco: el indicador no se queda encendido después de soltar
       el.removeEventListener('pointermove', mover)
       el.removeEventListener('pointerup', soltar)
       el.removeEventListener('pointercancel', soltar)

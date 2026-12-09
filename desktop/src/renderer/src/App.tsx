@@ -63,6 +63,7 @@ export function App() {
       else if (e.ctrlKey && tecla === 'n') { e.preventDefault(); s.nuevoCuaderno() }
       else if (e.ctrlKey && tecla === 'o') { e.preventDefault(); abrirDocumento() }
       else if (e.ctrlKey && e.key === ',') { e.preventDefault(); s.abrirConfig() }
+      else if (e.ctrlKey && (e.key === '/' || e.code === 'NumpadDivide')) { e.preventDefault(); s.abrirConfig('atajos') }
       else if (e.ctrlKey && e.shiftKey && tecla === 'f') { e.preventDefault(); s.alternarFuentes() }
       else if (e.ctrlKey && tecla === 'b') { e.preventDefault(); s.alternarKardex() }
       else if (e.ctrlKey && tecla === 'j') { e.preventDefault(); s.alternarAsistente() }

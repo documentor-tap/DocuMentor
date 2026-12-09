@@ -59,13 +59,13 @@
 .doku-signo { opacity: 0; animation: doku-signo 1.4s ease-in-out infinite; }
 .doku-signo-2 { animation-delay: .7s; }
 @keyframes doku-signo { 0%, 100% { opacity: 0; transform: translateY(3px) scale(.85); } 25%, 55% { opacity: 1; transform: translateY(0) scale(1); } }
-.doku-sorpresa { animation: doku-sorpresa .45s cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 75% 25%; }
+.doku-signo-sorpresa { animation: doku-sorpresa .45s cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-origin: 75% 25%; }
 @keyframes doku-sorpresa { from { opacity: 0; transform: scale(.4) rotate(-12deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
 
 .doku-ajuste { margin-top: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .doku-respira, .doku-efecto-1, .doku-efecto-2, .doku-zzz, .doku-efecto-triste, .doku-sorpresa { animation: none !important; }
+  .doku-respira, .doku-efecto-1, .doku-efecto-2, .doku-zzz, .doku-efecto-triste, .doku-signo-sorpresa { animation: none !important; }
   .doku-gota, .doku-signo-1 { animation: none !important; opacity: 1; }
   .doku-signo-2 { animation: none !important; opacity: 0; }
   .doku-deslizando, .doku-cuerpo, .doku-pupila { transition: none !important; }
